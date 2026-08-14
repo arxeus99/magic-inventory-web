@@ -3,9 +3,11 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ColorPips } from "../components/ColorPips";
 import { ErrorState, LoadingState } from "../components/LoadingState";
+import { Modal } from "../components/Modal";
+import { PrintingPicker } from "../components/PrintingPicker";
 import { RarityBadge } from "../components/RarityBadge";
 import { apiClient } from "../lib/apiClient";
-import type { InventorySortField, ManaColor, SortDirection } from "../lib/api";
+import type { InventoryItemViewDTO, InventorySortField, ManaColor, SortDirection } from "../lib/api";
 import { MANA_COLORS, RARITIES } from "../lib/api";
 import { formatUsd } from "../lib/format";
 
@@ -15,6 +17,7 @@ export function InventoryPage() {
   const [setCode, setSetCode] = useState("");
   const [sortBy, setSortBy] = useState<InventorySortField>("createdAt");
   const [sortDir, setSortDir] = useState<SortDirection>("desc");
+  const [editingItem, setEditingItem] = useState<InventoryItemViewDTO | null>(null);
 
   const queryClient = useQueryClient();
 
@@ -44,6 +47,16 @@ export function InventoryPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["inventory"] });
       queryClient.invalidateQueries({ queryKey: ["inventory-value"] });
+    },
+  });
+
+  const changeEditionMutation = useMutation({
+    mutationFn: ({ id, cardId }: { id: string; cardId: string }) =>
+      apiClient.updateInventoryItem(id, { cardId }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["inventory"] });
+      queryClient.invalidateQueries({ queryKey: ["inventory-value"] });
+      setEditingItem(null);
     },
   });
 
@@ -151,7 +164,17 @@ export function InventoryPage() {
                         </div>
                       </Link>
                     </td>
-                    <td className="card-meta">{view.card?.setCode.toUpperCase()}</td>
+                    <td className="card-meta">
+                      {view.card?.setCode.toUpperCase()}
+                      {view.card && (
+                        <>
+                          {" "}
+                          <button type="button" className="edition-link" onClick={() => setEditingItem(view)}>
+                            editar
+                          </button>
+                        </>
+                      )}
+                    </td>
                     <td>{view.card && <RarityBadge rarity={view.card.rarity} />}</td>
                     <td>{view.card && <ColorPips colors={view.card.colors} />}</td>
                     <td>
@@ -195,6 +218,17 @@ export function InventoryPage() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {editingItem && editingItem.card && (
+        <Modal title={`Elegir edición de ${editingItem.card.name}`} onClose={() => setEditingItem(null)}>
+          <PrintingPicker
+            name={editingItem.card.name}
+            currentCardId={editingItem.cardId}
+            onSelect={(printing) => changeEditionMutation.mutate({ id: editingItem.id, cardId: printing.card.id })}
+          />
+          {changeEditionMutation.isError && <ErrorState message="No se pudo cambiar la edición." />}
+        </Modal>
       )}
     </div>
   );

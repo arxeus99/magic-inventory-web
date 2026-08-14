@@ -8,6 +8,7 @@ import type {
   InventoryValueDTO,
   ListInventoryParams,
   PriceSnapshotDTO,
+  PrintingDTO,
   SearchCardsParams,
   UpdateInventoryItemRequest,
 } from "./types";
@@ -92,6 +93,10 @@ export class MagicInventoryApiClient {
 
   getPriceHistory(id: string, days?: number): Promise<{ history: PriceSnapshotDTO[] }> {
     return this.request(`/cards/${id}/price-history${buildQueryString({ days })}`);
+  }
+
+  listPrintings(name: string): Promise<{ printings: PrintingDTO[] }> {
+    return this.request(`/cards/printings${buildQueryString({ name })}`);
   }
 
   addInventoryItem(input: AddInventoryItemRequest): Promise<{ item: InventoryItemDTO }> {

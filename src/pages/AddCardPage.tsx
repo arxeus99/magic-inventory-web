@@ -1,22 +1,31 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { CameraCapture } from "../components/CameraCapture";
 import { ColorPips } from "../components/ColorPips";
 import { ErrorState } from "../components/LoadingState";
+import { Modal } from "../components/Modal";
+import { PrintingPicker } from "../components/PrintingPicker";
 import { RarityBadge } from "../components/RarityBadge";
 import { apiClient } from "../lib/apiClient";
-import type { CardCondition, IdentifyCandidateDTO } from "../lib/api";
+import type { CardCondition, IdentifyCandidateDTO, PriceSnapshotDTO, CardDTO } from "../lib/api";
 import { CARD_CONDITIONS } from "../lib/api";
 import { formatUsd } from "../lib/format";
+
+type InputMode = "text" | "camera";
 
 export function AddCardPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
+  const [inputMode, setInputMode] = useState<InputMode>("text");
   const [ocrText, setOcrText] = useState("");
   const [candidates, setCandidates] = useState<IdentifyCandidateDTO[]>([]);
-  const [selected, setSelected] = useState<IdentifyCandidateDTO | null>(null);
   const [searched, setSearched] = useState(false);
+
+  const [chosenCard, setChosenCard] = useState<CardDTO | null>(null);
+  const [chosenPrice, setChosenPrice] = useState<PriceSnapshotDTO | null>(null);
+  const [pickingEdition, setPickingEdition] = useState(false);
 
   const [quantity, setQuantity] = useState(1);
   const [foil, setFoil] = useState(false);
@@ -30,14 +39,15 @@ export function AddCardPage() {
     onSuccess: (result) => {
       setCandidates(result.candidates);
       setSearched(true);
-      setSelected(null);
+      setChosenCard(null);
+      setChosenPrice(null);
     },
   });
 
   const addMutation = useMutation({
     mutationFn: () =>
       apiClient.addInventoryItem({
-        cardId: selected!.card.id,
+        cardId: chosenCard!.id,
         quantity,
         foil,
         condition,
@@ -52,21 +62,51 @@ export function AddCardPage() {
     },
   });
 
-  function handleIdentify(e: React.FormEvent) {
+  function runIdentify(text: string) {
+    if (!text.trim()) return;
+    setOcrText(text);
+    identifyMutation.mutate(text.trim());
+  }
+
+  function handleIdentifySubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!ocrText.trim()) return;
-    identifyMutation.mutate(ocrText.trim());
+    runIdentify(ocrText);
+  }
+
+  function selectCandidate(candidate: IdentifyCandidateDTO) {
+    setChosenCard(candidate.card);
+    setChosenPrice(candidate.latestPrice);
   }
 
   return (
     <div>
       <h1>Agregar carta</h1>
       <p className="card-meta">
-        Escribí el nombre de la carta (o lo que pudiste leer de ella). Más adelante esto lo va a completar
-        automáticamente la cámara del celular vía OCR — el endpoint de identificación es el mismo.
+        Escribí el nombre de la carta, o usá la cámara para leerlo directamente de la carta física.
       </p>
 
-      <form className="identify-form" onSubmit={handleIdentify}>
+      <div className="input-mode-tabs">
+        <button
+          type="button"
+          className={inputMode === "text" ? "active" : ""}
+          onClick={() => setInputMode("text")}
+        >
+          ✏️ Escribir
+        </button>
+        <button
+          type="button"
+          className={inputMode === "camera" ? "active" : ""}
+          onClick={() => setInputMode("camera")}
+        >
+          📷 Cámara
+        </button>
+      </div>
+
+      {inputMode === "camera" && (
+        <CameraCapture onTextRecognized={(text) => runIdentify(text)} />
+      )}
+
+      <form className="identify-form" onSubmit={handleIdentifySubmit}>
         <input
           placeholder="p.ej. Lightning Bolt"
           value={ocrText}
@@ -89,8 +129,8 @@ export function AddCardPage() {
             <button
               key={candidate.card.id}
               type="button"
-              className={`candidate-card${selected?.card.id === candidate.card.id ? " selected" : ""}`}
-              onClick={() => setSelected(candidate)}
+              className={`candidate-card${chosenCard?.id === candidate.card.id ? " selected" : ""}`}
+              onClick={() => selectCandidate(candidate)}
             >
               {candidate.card.images.small && (
                 <img className="card-thumb" src={candidate.card.images.small} alt={candidate.card.name} />
@@ -112,74 +152,116 @@ export function AddCardPage() {
         </div>
       )}
 
-      {selected && (
-        <form
-          className="add-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            addMutation.mutate();
-          }}
-        >
-          <div className="field">
-            <label htmlFor="quantity">Cantidad</label>
-            <input
-              id="quantity"
-              type="number"
-              min={1}
-              value={quantity}
-              onChange={(e) => setQuantity(Number(e.target.value))}
-            />
+      {chosenCard && (
+        <>
+          <div className="card-surface" style={{ padding: "0.9rem", marginTop: "1.25rem" }}>
+            <div className="candidate-card" style={{ border: "none", cursor: "default", padding: 0 }}>
+              {chosenCard.images.small && (
+                <img className="card-thumb" src={chosenCard.images.small} alt={chosenCard.name} />
+              )}
+              <div>
+                <div className="card-name">{chosenCard.name}</div>
+                <div className="card-meta">
+                  {chosenCard.setName} ({chosenCard.setCode.toUpperCase()}) · {formatUsd(chosenPrice?.usd)}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="edition-link"
+                style={{ marginLeft: "auto" }}
+                onClick={() => setPickingEdition(true)}
+              >
+                Cambiar edición
+              </button>
+            </div>
           </div>
 
-          <div className="field">
-            <label htmlFor="condition">Condición</label>
-            <select id="condition" value={condition} onChange={(e) => setCondition(e.target.value as CardCondition)}>
-              {CARD_CONDITIONS.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
+          <form
+            className="add-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              addMutation.mutate();
+            }}
+          >
+            <div className="field">
+              <label htmlFor="quantity">Cantidad</label>
+              <input
+                id="quantity"
+                type="number"
+                min={1}
+                value={quantity}
+                onChange={(e) => setQuantity(Number(e.target.value))}
+              />
+            </div>
 
-          <div className="field">
-            <label htmlFor="language">Idioma</label>
-            <input id="language" value={language} onChange={(e) => setLanguage(e.target.value)} />
-          </div>
+            <div className="field">
+              <label htmlFor="condition">Condición</label>
+              <select
+                id="condition"
+                value={condition}
+                onChange={(e) => setCondition(e.target.value as CardCondition)}
+              >
+                {CARD_CONDITIONS.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-          <div className="field">
-            <label htmlFor="acquiredPrice">Precio pagado (USD, opcional)</label>
-            <input
-              id="acquiredPrice"
-              type="number"
-              step="0.01"
-              min={0}
-              value={acquiredPriceUsd}
-              onChange={(e) => setAcquiredPriceUsd(e.target.value)}
-            />
-          </div>
+            <div className="field">
+              <label htmlFor="language">Idioma</label>
+              <input id="language" value={language} onChange={(e) => setLanguage(e.target.value)} />
+            </div>
 
-          <div className="field">
-            <label htmlFor="foil">Foil</label>
-            <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <input id="foil" type="checkbox" checked={foil} onChange={(e) => setFoil(e.target.checked)} />
-              Es foil
-            </label>
-          </div>
+            <div className="field">
+              <label htmlFor="acquiredPrice">Precio pagado (USD, opcional)</label>
+              <input
+                id="acquiredPrice"
+                type="number"
+                step="0.01"
+                min={0}
+                value={acquiredPriceUsd}
+                onChange={(e) => setAcquiredPriceUsd(e.target.value)}
+              />
+            </div>
 
-          <div className="field field--full">
-            <label htmlFor="notes">Notas</label>
-            <textarea id="notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </div>
+            <div className="field">
+              <label htmlFor="foil">Foil</label>
+              <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <input id="foil" type="checkbox" checked={foil} onChange={(e) => setFoil(e.target.checked)} />
+                Es foil
+              </label>
+            </div>
 
-          <div className="field field--full">
-            <button className="btn" type="submit" disabled={addMutation.isPending}>
-              {addMutation.isPending ? "Agregando…" : `Agregar ${selected.card.name} al inventario`}
-            </button>
-          </div>
+            <div className="field field--full">
+              <label htmlFor="notes">Notas</label>
+              <textarea id="notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
+            </div>
 
-          {addMutation.isError && <ErrorState message="No se pudo agregar la carta al inventario." />}
-        </form>
+            <div className="field field--full">
+              <button className="btn" type="submit" disabled={addMutation.isPending}>
+                {addMutation.isPending ? "Agregando…" : `Agregar ${chosenCard.name} al inventario`}
+              </button>
+            </div>
+
+            {addMutation.isError && <ErrorState message="No se pudo agregar la carta al inventario." />}
+          </form>
+        </>
+      )}
+
+      {pickingEdition && chosenCard && (
+        <Modal title={`Elegir edición de ${chosenCard.name}`} onClose={() => setPickingEdition(false)}>
+          <PrintingPicker
+            name={chosenCard.name}
+            currentCardId={chosenCard.id}
+            onSelect={(printing) => {
+              setChosenCard(printing.card);
+              setChosenPrice(printing.latestPrice);
+              setPickingEdition(false);
+            }}
+          />
+        </Modal>
       )}
     </div>
   );

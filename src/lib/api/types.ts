@@ -70,6 +70,11 @@ export interface IdentifyCandidateDTO {
   confidence: number;
 }
 
+export interface PrintingDTO {
+  card: CardDTO;
+  latestPrice: PriceSnapshotDTO | null;
+}
+
 export interface InventoryValueDTO {
   totalUsd: number;
   itemsCounted: number;
@@ -116,6 +121,7 @@ export interface AddInventoryItemRequest {
 }
 
 export interface UpdateInventoryItemRequest {
+  cardId?: string;
   quantity?: number;
   condition?: CardCondition;
   notes?: string | null;
