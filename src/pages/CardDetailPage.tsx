@@ -4,6 +4,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { ColorPips } from "../components/ColorPips";
 import { ErrorState, LoadingState } from "../components/LoadingState";
 import { RarityBadge } from "../components/RarityBadge";
+import { SetIcon } from "../components/SetIcon";
 import { apiClient } from "../lib/apiClient";
 import { formatDate, formatUsd } from "../lib/format";
 
@@ -42,7 +43,8 @@ export function CardDetailPage() {
 
         <div className="card-detail__info">
           <h1 style={{ marginBottom: 4 }}>{card.name}</h1>
-          <p className="card-meta">
+          <p className="card-meta" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <SetIcon setCode={card.setCode} title={card.setName} />
             {card.setName} ({card.setCode.toUpperCase()}) · #{card.collectorNumber} · {card.manaCost}
           </p>
           <div style={{ display: "flex", gap: 8, alignItems: "center", margin: "0.5rem 0" }}>

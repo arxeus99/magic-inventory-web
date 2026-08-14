@@ -4,6 +4,7 @@ import type { PrintingDTO } from "../lib/api";
 import { formatUsd } from "../lib/format";
 import { ErrorState, LoadingState } from "./LoadingState";
 import { RarityBadge } from "./RarityBadge";
+import { SetIcon } from "./SetIcon";
 
 export function PrintingPicker({
   name,
@@ -40,7 +41,8 @@ export function PrintingPicker({
             <img className="card-thumb" src={printing.card.images.small} alt={printing.card.name} />
           )}
           <div>
-            <div className="card-name">
+            <div className="card-name" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <SetIcon setCode={printing.card.setCode} title={printing.card.setName} />
               {printing.card.setName} ({printing.card.setCode.toUpperCase()})
             </div>
             <div className="card-meta">

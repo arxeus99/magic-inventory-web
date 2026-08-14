@@ -6,6 +6,7 @@ import { ErrorState, LoadingState } from "../components/LoadingState";
 import { Modal } from "../components/Modal";
 import { PrintingPicker } from "../components/PrintingPicker";
 import { RarityBadge } from "../components/RarityBadge";
+import { SetIcon } from "../components/SetIcon";
 import { apiClient } from "../lib/apiClient";
 import type { InventoryItemViewDTO, InventorySortField, ManaColor, SortDirection } from "../lib/api";
 import { MANA_COLORS, RARITIES } from "../lib/api";
@@ -165,10 +166,12 @@ export function InventoryPage() {
                       </Link>
                     </td>
                     <td className="card-meta">
-                      {view.card?.setCode.toUpperCase()}
                       {view.card && (
                         <>
-                          {" "}
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                            <SetIcon setCode={view.card.setCode} title={view.card.setName} />
+                            {view.card.setCode.toUpperCase()}
+                          </span>{" "}
                           <button type="button" className="edition-link" onClick={() => setEditingItem(view)}>
                             editar
                           </button>

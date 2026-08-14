@@ -1,12 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CameraCapture } from "../components/CameraCapture";
+import { CameraCapture, type CameraRecognition } from "../components/CameraCapture";
 import { ColorPips } from "../components/ColorPips";
 import { ErrorState } from "../components/LoadingState";
 import { Modal } from "../components/Modal";
 import { PrintingPicker } from "../components/PrintingPicker";
 import { RarityBadge } from "../components/RarityBadge";
+import { SetIcon } from "../components/SetIcon";
 import { apiClient } from "../lib/apiClient";
 import type { CardCondition, IdentifyCandidateDTO, PriceSnapshotDTO, CardDTO } from "../lib/api";
 import { CARD_CONDITIONS } from "../lib/api";
@@ -20,6 +21,7 @@ export function AddCardPage() {
 
   const [inputMode, setInputMode] = useState<InputMode>("text");
   const [ocrText, setOcrText] = useState("");
+  const [setCodeHint, setSetCodeHint] = useState("");
   const [candidates, setCandidates] = useState<IdentifyCandidateDTO[]>([]);
   const [searched, setSearched] = useState(false);
 
@@ -35,7 +37,8 @@ export function AddCardPage() {
   const [acquiredPriceUsd, setAcquiredPriceUsd] = useState("");
 
   const identifyMutation = useMutation({
-    mutationFn: (text: string) => apiClient.identifyCard({ ocrText: text }),
+    mutationFn: (text: string) =>
+      apiClient.identifyCard({ ocrText: text, setCodeHint: setCodeHint.trim() || undefined }),
     onSuccess: (result) => {
       setCandidates(result.candidates);
       setSearched(true);
@@ -62,15 +65,16 @@ export function AddCardPage() {
     },
   });
 
-  function runIdentify(text: string) {
-    if (!text.trim()) return;
-    setOcrText(text);
-    identifyMutation.mutate(text.trim());
-  }
-
   function handleIdentifySubmit(e: React.FormEvent) {
     e.preventDefault();
-    runIdentify(ocrText);
+    if (!ocrText.trim()) return;
+    identifyMutation.mutate(ocrText.trim());
+  }
+
+  function handleCameraRecognized(result: CameraRecognition) {
+    // Solo rellenamos los campos — el usuario revisa/corrige y confirma con "Identificar".
+    setOcrText(result.name);
+    setSetCodeHint(result.setCodeGuess ?? "");
   }
 
   function selectCandidate(candidate: IdentifyCandidateDTO) {
@@ -102,9 +106,7 @@ export function AddCardPage() {
         </button>
       </div>
 
-      {inputMode === "camera" && (
-        <CameraCapture onTextRecognized={(text) => runIdentify(text)} />
-      )}
+      {inputMode === "camera" && <CameraCapture onRecognized={handleCameraRecognized} />}
 
       <form className="identify-form" onSubmit={handleIdentifySubmit}>
         <input
@@ -112,10 +114,23 @@ export function AddCardPage() {
           value={ocrText}
           onChange={(e) => setOcrText(e.target.value)}
         />
+        <input
+          className="set-hint-input"
+          placeholder="Set (opc.)"
+          title="Código de expansión, opcional — p.ej. LEA, ELD"
+          value={setCodeHint}
+          onChange={(e) => setSetCodeHint(e.target.value)}
+        />
         <button className="btn" type="submit" disabled={identifyMutation.isPending}>
           {identifyMutation.isPending ? "Buscando…" : "Identificar"}
         </button>
       </form>
+      {setCodeHint && (
+        <p className="card-meta" style={{ marginTop: -6, marginBottom: 12 }}>
+          Código de expansión detectado/indicado: <strong>{setCodeHint.toUpperCase()}</strong> (puedes borrarlo
+          si no es correcto).
+        </p>
+      )}
 
       {identifyMutation.isError && <ErrorState message="No se pudo identificar la carta." />}
 
@@ -137,7 +152,8 @@ export function AddCardPage() {
               )}
               <div>
                 <div className="card-name">{candidate.card.name}</div>
-                <div className="card-meta">
+                <div className="card-meta" style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                  <SetIcon setCode={candidate.card.setCode} title={candidate.card.setName} />
                   {candidate.card.setName} ({candidate.card.setCode.toUpperCase()})
                 </div>
                 <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 4 }}>
@@ -161,7 +177,8 @@ export function AddCardPage() {
               )}
               <div>
                 <div className="card-name">{chosenCard.name}</div>
-                <div className="card-meta">
+                <div className="card-meta" style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                  <SetIcon setCode={chosenCard.setCode} title={chosenCard.setName} />
                   {chosenCard.setName} ({chosenCard.setCode.toUpperCase()}) · {formatUsd(chosenPrice?.usd)}
                 </div>
               </div>
