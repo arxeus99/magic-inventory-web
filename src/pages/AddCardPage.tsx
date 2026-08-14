@@ -72,9 +72,8 @@ export function AddCardPage() {
   }
 
   function handleCameraRecognized(result: CameraRecognition) {
-    // Solo rellenamos los campos — el usuario revisa/corrige y confirma con "Identificar".
+    // Solo rellenamos el campo — el usuario revisa/corrige y confirma con "Identificar".
     setOcrText(result.name);
-    setSetCodeHint(result.setCodeGuess ?? "");
   }
 
   function selectCandidate(candidate: IdentifyCandidateDTO) {

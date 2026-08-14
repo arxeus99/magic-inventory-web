@@ -3,24 +3,20 @@ import { useEffect, useRef, useState } from "react";
 
 export interface CameraRecognition {
   name: string;
-  /** Mejor esfuerzo, puede venir vacío o equivocado — es solo una sugerencia. */
-  setCodeGuess: string | null;
 }
 
-interface Rect {
+/** Recuadro de recorte, en porcentaje del contenedor (0-100) — independiente del tamaño real en píxeles. */
+interface Box {
   x: number;
   y: number;
   w: number;
   h: number;
 }
 
-function cropCanvas(source: HTMLCanvasElement, rect: Rect): HTMLCanvasElement {
-  const out = document.createElement("canvas");
-  out.width = Math.max(1, Math.round(rect.w));
-  out.height = Math.max(1, Math.round(rect.h));
-  const ctx = out.getContext("2d")!;
-  ctx.drawImage(source, rect.x, rect.y, rect.w, rect.h, 0, 0, out.width, out.height);
-  return out;
+const DEFAULT_BOX: Box = { x: 8, y: 5, w: 84, h: 12 };
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
 }
 
 /** Escala a una altura objetivo (el OCR rinde mucho mejor con texto más grande) y pasa a blanco y negro con contraste estirado. */
@@ -53,36 +49,43 @@ function preprocess(source: HTMLCanvasElement, targetHeight: number): HTMLCanvas
   return out;
 }
 
-/** Busca un código de expansión plausible (3-4 letras/dígitos) en el pie de la carta. */
-function guessSetCode(rawText: string): string | null {
-  const tokens = rawText.toUpperCase().match(/\b[A-Z0-9]{3,4}\b/g) ?? [];
-  const candidate = tokens.find((t) => t !== "EN" && t !== "ES" && /[A-Z]/.test(t));
-  return candidate ?? null;
+/** El OCR crudo trae ruido del borde de la carta (comillas, paréntesis, el círculo del coste de maná...);
+ * nos quedamos solo con lo que puede ser parte de un nombre real. */
+function cleanRecognizedName(raw: string): string {
+  return raw
+    .replace(/[^\p{L}\s',-]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
+type Mode = "idle" | "live" | "review";
+
 /**
- * Acceso a la cámara del navegador + OCR client-side (Tesseract.js, corre en el
- * propio navegador vía WASM, sin mandar nada al servidor). Solo se analizan dos
- * franjas recortadas — el nombre (arriba) y el pie de coleccionista (abajo a la
- * izquierda) — guiadas por el recuadro en pantalla, en vez de toda la foto: así el
- * OCR no se confunde con la ilustración ni el texto de reglas.
+ * Acceso a la cámara + OCR client-side (Tesseract.js corre en el propio navegador
+ * vía WASM, sin mandar nada al servidor). En vez de analizar toda la foto (que
+ * mezcla ilustración, texto de reglas, etc. y da resultados pésimos) o fiarse de
+ * alinear la carta con una guía en vivo (poco preciso a pulso), se captura una
+ * foto fija y el usuario ajusta un recuadro sobre el nombre antes de leerlo — así
+ * el recorte es exacto y el OCR tiene la mejor entrada posible.
  */
 export function CameraCapture({ onRecognized }: { onRecognized: (result: CameraRecognition) => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const guideRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const dragRef = useRef<{ kind: "move" | "resize"; startX: number; startY: number; startBox: Box } | null>(null);
 
-  const [active, setActive] = useState(false);
+  const [mode, setMode] = useState<Mode>("idle");
+  const [box, setBox] = useState<Box>(DEFAULT_BOX);
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function stop() {
+  function stopStream() {
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
-    setActive(false);
   }
 
-  useEffect(() => stop, []);
+  useEffect(() => stopStream, []);
 
   async function start() {
     setError(null);
@@ -97,71 +100,112 @@ export function CameraCapture({ onRecognized }: { onRecognized: (result: CameraR
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
       }
-      setActive(true);
+      setMode("live");
     } catch {
       setError("No se pudo acceder a la cámara. Revisa los permisos del navegador.");
     }
   }
 
-  async function captureAndRead() {
+  function capturePhoto() {
     const video = videoRef.current;
-    const guide = guideRef.current;
-    if (!video || !guide || video.videoWidth === 0) return;
+    const canvas = canvasRef.current;
+    if (!video || !canvas || video.videoWidth === 0) return;
+
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext("2d")!.drawImage(video, 0, 0);
+
+    stopStream();
+    setBox(DEFAULT_BOX);
+    setError(null);
+    setMode("review");
+  }
+
+  function retake() {
+    setMode("idle");
+    start();
+  }
+
+  function onBoxPointerDown(kind: "move" | "resize") {
+    return (e: React.PointerEvent) => {
+      e.stopPropagation();
+      (e.target as Element).setPointerCapture(e.pointerId);
+      dragRef.current = { kind, startX: e.clientX, startY: e.clientY, startBox: box };
+    };
+  }
+
+  function onPointerMove(e: React.PointerEvent) {
+    const drag = dragRef.current;
+    const container = containerRef.current;
+    if (!drag || !container) return;
+
+    const rect = container.getBoundingClientRect();
+    const dxPct = ((e.clientX - drag.startX) / rect.width) * 100;
+    const dyPct = ((e.clientY - drag.startY) / rect.height) * 100;
+    const { startBox } = drag;
+
+    if (drag.kind === "move") {
+      setBox({
+        ...startBox,
+        x: clamp(startBox.x + dxPct, 0, 100 - startBox.w),
+        y: clamp(startBox.y + dyPct, 0, 100 - startBox.h),
+      });
+    } else {
+      setBox({
+        ...startBox,
+        w: clamp(startBox.w + dxPct, 8, 100 - startBox.x),
+        h: clamp(startBox.h + dyPct, 4, 100 - startBox.y),
+      });
+    }
+  }
+
+  function onPointerUp() {
+    dragRef.current = null;
+  }
+
+  async function readName() {
+    const canvas = canvasRef.current;
+    const container = containerRef.current;
+    if (!canvas || !container) return;
 
     setProcessing(true);
     setError(null);
     try {
-      const videoRect = video.getBoundingClientRect();
-      const guideRect = guide.getBoundingClientRect();
-      const scaleX = video.videoWidth / videoRect.width;
-      const scaleY = video.videoHeight / videoRect.height;
+      // El <canvas> ocupa el 100% del contenedor y define su tamaño (ver CSS), así
+      // que un porcentaje del contenedor es directamente el mismo porcentaje de la
+      // resolución nativa del canvas — no hace falta ningún factor de escala extra.
+      const cropCanvas = document.createElement("canvas");
+      const cropW = (box.w / 100) * canvas.width;
+      const cropH = (box.h / 100) * canvas.height;
+      cropCanvas.width = Math.max(1, Math.round(cropW));
+      cropCanvas.height = Math.max(1, Math.round(cropH));
+      cropCanvas
+        .getContext("2d")!
+        .drawImage(
+          canvas,
+          (box.x / 100) * canvas.width,
+          (box.y / 100) * canvas.height,
+          cropW,
+          cropH,
+          0,
+          0,
+          cropCanvas.width,
+          cropCanvas.height,
+        );
 
-      const cardX = (guideRect.left - videoRect.left) * scaleX;
-      const cardY = (guideRect.top - videoRect.top) * scaleY;
-      const cardW = guideRect.width * scaleX;
-      const cardH = guideRect.height * scaleY;
-
-      const fullFrame = document.createElement("canvas");
-      fullFrame.width = video.videoWidth;
-      fullFrame.height = video.videoHeight;
-      fullFrame.getContext("2d")!.drawImage(video, 0, 0);
-
-      // Proporciones típicas del layout estándar de Magic: el nombre ocupa una
-      // franja arriba, el texto de coleccionista (número/rareza/set/idioma) una
-      // franja fina abajo a la izquierda.
-      const nameRegion = preprocess(
-        cropCanvas(fullFrame, {
-          x: cardX + cardW * 0.06,
-          y: cardY + cardH * 0.035,
-          w: cardW * 0.82,
-          h: cardH * 0.085,
-        }),
-        90,
-      );
-      const collectorRegion = preprocess(
-        cropCanvas(fullFrame, {
-          x: cardX + cardW * 0.03,
-          y: cardY + cardH * 0.925,
-          w: cardW * 0.4,
-          h: cardH * 0.05,
-        }),
-        70,
-      );
+      const processed = preprocess(cropCanvas, 100);
 
       const worker = await createWorker("eng");
       await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE });
-
-      const nameResult = await worker.recognize(nameRegion);
-      const collectorResult = await worker.recognize(collectorRegion);
+      const { data } = await worker.recognize(processed);
       await worker.terminate();
 
-      const name = nameResult.data.text.replace(/\s+/g, " ").trim();
+      const name = cleanRecognizedName(data.text);
       if (!name || name.length < 2) {
-        setError("No se pudo leer el nombre. Prueba a acercar más la carta, mejorar la luz o alinear mejor con el recuadro.");
+        setError("No se pudo leer texto ahí. Ajusta el recuadro para que quede justo sobre el nombre y prueba de nuevo.");
         return;
       }
-
-      onRecognized({ name, setCodeGuess: guessSetCode(collectorResult.data.text) });
+      onRecognized({ name });
     } catch {
       setError("Falló el reconocimiento de texto. Prueba de nuevo.");
     } finally {
@@ -171,34 +215,63 @@ export function CameraCapture({ onRecognized }: { onRecognized: (result: CameraR
 
   return (
     <div className="camera-capture">
-      {!active && (
+      {mode === "idle" && (
         <button type="button" className="btn btn-secondary" onClick={start}>
           Activar cámara
         </button>
       )}
 
-      {/* El contenedor y el <video> están montados siempre (solo ocultos por CSS):
-          si los desmontamos cuando !active, sus refs no existen todavía en el
-          momento en que start()/captureAndRead() los necesitan. */}
-      <div style={{ display: active ? "block" : "none" }}>
+      {/* Montados siempre (solo ocultos por CSS): si los desmontamos condicionalmente,
+          sus refs no existen todavía en el momento en que las funciones los necesitan. */}
+      <div style={{ display: mode === "live" ? "block" : "none" }}>
         <div className="camera-frame">
           {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
           <video ref={videoRef} className="camera-video" muted playsInline />
-          <div ref={guideRef} className="camera-guide">
-            <span className="camera-guide__label">Encaja la carta aquí</span>
-          </div>
         </div>
         <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-          <button type="button" className="btn" onClick={captureAndRead} disabled={processing}>
-            {processing ? "Leyendo…" : "Capturar y leer"}
+          <button type="button" className="btn" onClick={capturePhoto}>
+            Capturar foto
           </button>
-          <button type="button" className="btn btn-secondary" onClick={stop}>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => {
+              stopStream();
+              setMode("idle");
+            }}
+          >
             Cerrar cámara
           </button>
         </div>
+      </div>
+
+      <div style={{ display: mode === "review" ? "block" : "none" }}>
+        <div
+          ref={containerRef}
+          className="camera-frame"
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+        >
+          <canvas ref={canvasRef} className="camera-video" />
+          <div
+            className="crop-box"
+            style={{ left: `${box.x}%`, top: `${box.y}%`, width: `${box.w}%`, height: `${box.h}%` }}
+            onPointerDown={onBoxPointerDown("move")}
+          >
+            <div className="crop-box__handle" onPointerDown={onBoxPointerDown("resize")} />
+          </div>
+        </div>
         <p className="card-meta" style={{ marginTop: 6 }}>
-          Alinea el contorno de la carta completa con el recuadro (nombre arriba, pie de carta abajo) y captura con buena luz.
+          Arrastra y redimensiona el recuadro hasta que quede justo sobre el nombre de la carta.
         </p>
+        <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+          <button type="button" className="btn" onClick={readName} disabled={processing}>
+            {processing ? "Leyendo…" : "Leer nombre"}
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={retake}>
+            Repetir foto
+          </button>
+        </div>
       </div>
 
       {error && <p className="state-message state-message--error">{error}</p>}

@@ -13,6 +13,9 @@ dist-ssr
 *.local
 .env
 
+# Datos de Tesseract descargados al probar OCR localmente con Node
+*.traineddata
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
