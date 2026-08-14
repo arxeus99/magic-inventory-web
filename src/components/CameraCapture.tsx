@@ -33,13 +33,14 @@ export function CameraCapture({ onTextRecognized }: { onTextRecognized: (text: s
         audio: false,
       });
       streamRef.current = stream;
+      // El <video> está montado siempre (ver render), así que el ref ya existe aquí.
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
       }
       setActive(true);
     } catch {
-      setError("No se pudo acceder a la cámara. Revisá los permisos del navegador.");
+      setError("No se pudo acceder a la cámara. Revisa los permisos del navegador.");
     }
   }
 
@@ -69,12 +70,12 @@ export function CameraCapture({ onTextRecognized }: { onTextRecognized: (text: s
         .find((line) => line.length > 2);
 
       if (!firstLine) {
-        setError("No se pudo leer texto en la imagen. Probá acercar más la carta o mejorar la luz.");
+        setError("No se pudo leer texto en la imagen. Prueba a acercar más la carta o mejorar la luz.");
         return;
       }
       onTextRecognized(firstLine);
     } catch {
-      setError("Falló el reconocimiento de texto. Probá de nuevo.");
+      setError("Falló el reconocimiento de texto. Prueba de nuevo.");
     } finally {
       setProcessing(false);
     }
@@ -88,23 +89,23 @@ export function CameraCapture({ onTextRecognized }: { onTextRecognized: (text: s
         </button>
       )}
 
-      {active && (
-        <div>
-          {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-          <video ref={videoRef} className="camera-video" muted playsInline />
-          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-            <button type="button" className="btn" onClick={captureAndRead} disabled={processing}>
-              {processing ? "Leyendo…" : "Capturar y leer"}
-            </button>
-            <button type="button" className="btn btn-secondary" onClick={stop}>
-              Cerrar cámara
-            </button>
-          </div>
-          <p className="card-meta" style={{ marginTop: 6 }}>
-            Encuadrá el nombre de la carta (arriba a la izquierda) y capturá.
-          </p>
+      {/* Montado siempre (solo oculto por CSS): si lo desmontamos cuando !active,
+          el ref no existe todavía en el momento en que start() necesita usarlo. */}
+      <div style={{ display: active ? "block" : "none" }}>
+        {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+        <video ref={videoRef} className="camera-video" muted playsInline />
+        <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+          <button type="button" className="btn" onClick={captureAndRead} disabled={processing}>
+            {processing ? "Leyendo…" : "Capturar y leer"}
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={stop}>
+            Cerrar cámara
+          </button>
         </div>
-      )}
+        <p className="card-meta" style={{ marginTop: 6 }}>
+          Encuadra el nombre de la carta (arriba a la izquierda) y captura.
+        </p>
+      </div>
 
       {error && <p className="state-message state-message--error">{error}</p>}
       <canvas ref={canvasRef} style={{ display: "none" }} />

@@ -126,7 +126,7 @@ export function InventoryPage() {
 
       {inventoryQuery.data && inventoryQuery.data.items.length === 0 && (
         <p className="state-message">
-          Todavía no hay cartas en el inventario. <Link to="/add">Agregá la primera</Link>.
+          Todavía no hay cartas en el inventario. <Link to="/add">Añade la primera</Link>.
         </p>
       )}
 

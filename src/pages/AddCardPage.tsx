@@ -82,7 +82,7 @@ export function AddCardPage() {
     <div>
       <h1>Agregar carta</h1>
       <p className="card-meta">
-        Escribí el nombre de la carta, o usá la cámara para leerlo directamente de la carta física.
+        Escribe el nombre de la carta, o usa la cámara para leerlo directamente de la carta física.
       </p>
 
       <div className="input-mode-tabs">
