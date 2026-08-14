@@ -424,6 +424,11 @@ textarea {
   position: relative;
   display: inline-block;
   max-width: 420px;
+  /* El halo oscuro de .crop-box usa un box-shadow enorme para "apagar" el resto
+     de la foto — sin overflow:hidden aquí, ese halo se escapa del contenedor y
+     tapa (visualmente, y a efectos prácticos) el resto de la página entera. */
+  overflow: hidden;
+  border-radius: 10px;
 }
 
 .camera-video {
@@ -439,9 +444,30 @@ textarea {
   position: absolute;
   border: 2px solid #ffb300;
   background: rgba(255, 179, 0, 0.15);
-  box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.32);
   cursor: move;
   touch-action: none;
+}
+
+.crop-box--set {
+  border-color: #2b8fd6;
+  background: rgba(43, 143, 214, 0.18);
+  box-shadow: none;
+  z-index: 1;
+}
+
+.crop-box__label {
+  position: absolute;
+  top: -1.35rem;
+  left: -2px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: white;
+  background: rgba(0, 0, 0, 0.6);
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .crop-box__handle {
@@ -455,6 +481,10 @@ textarea {
   border: 2px solid white;
   cursor: nwse-resize;
   touch-action: none;
+}
+
+.crop-box--set .crop-box__handle {
+  background: #2b8fd6;
 }
 
 .input-mode-tabs {

@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 
 export interface CameraRecognition {
   name: string;
+  /** Mejor esfuerzo a partir de lo que el usuario recortó — puede venir vacío. */
+  setCode?: string;
 }
 
 /** Recuadro de recorte, en porcentaje del contenedor (0-100) — independiente del tamaño real en píxeles. */
@@ -13,7 +15,12 @@ interface Box {
   h: number;
 }
 
-const DEFAULT_BOX: Box = { x: 8, y: 5, w: 84, h: 12 };
+type BoxKey = "name" | "setCode";
+
+const DEFAULT_BOXES: Record<BoxKey, Box> = {
+  name: { x: 8, y: 5, w: 84, h: 12 },
+  setCode: { x: 5, y: 87, w: 26, h: 6 },
+};
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
@@ -49,6 +56,28 @@ function preprocess(source: HTMLCanvasElement, targetHeight: number): HTMLCanvas
   return out;
 }
 
+function cropFrom(canvas: HTMLCanvasElement, box: Box): HTMLCanvasElement {
+  const cropW = (box.w / 100) * canvas.width;
+  const cropH = (box.h / 100) * canvas.height;
+  const out = document.createElement("canvas");
+  out.width = Math.max(1, Math.round(cropW));
+  out.height = Math.max(1, Math.round(cropH));
+  out
+    .getContext("2d")!
+    .drawImage(
+      canvas,
+      (box.x / 100) * canvas.width,
+      (box.y / 100) * canvas.height,
+      cropW,
+      cropH,
+      0,
+      0,
+      out.width,
+      out.height,
+    );
+  return out;
+}
+
 /** El OCR crudo trae ruido del borde de la carta (comillas, paréntesis, el círculo del coste de maná...);
  * nos quedamos solo con lo que puede ser parte de un nombre real. */
 function cleanRecognizedName(raw: string): string {
@@ -58,6 +87,10 @@ function cleanRecognizedName(raw: string): string {
     .trim();
 }
 
+function cleanRecognizedSetCode(raw: string): string {
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
 type Mode = "idle" | "live" | "review";
 
 /**
@@ -65,18 +98,25 @@ type Mode = "idle" | "live" | "review";
  * vía WASM, sin mandar nada al servidor). En vez de analizar toda la foto (que
  * mezcla ilustración, texto de reglas, etc. y da resultados pésimos) o fiarse de
  * alinear la carta con una guía en vivo (poco preciso a pulso), se captura una
- * foto fija y el usuario ajusta un recuadro sobre el nombre antes de leerlo — así
- * el recorte es exacto y el OCR tiene la mejor entrada posible.
+ * foto fija y el usuario ajusta dos recuadros — nombre y expansión — sobre esa
+ * foto antes de leerlos: así el recorte es exacto y el OCR tiene la mejor
+ * entrada posible.
  */
 export function CameraCapture({ onRecognized }: { onRecognized: (result: CameraRecognition) => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const dragRef = useRef<{ kind: "move" | "resize"; startX: number; startY: number; startBox: Box } | null>(null);
+  const dragRef = useRef<{
+    box: BoxKey;
+    kind: "move" | "resize";
+    startX: number;
+    startY: number;
+    startBox: Box;
+  } | null>(null);
 
   const [mode, setMode] = useState<Mode>("idle");
-  const [box, setBox] = useState<Box>(DEFAULT_BOX);
+  const [boxes, setBoxes] = useState<Record<BoxKey, Box>>(DEFAULT_BOXES);
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -116,7 +156,7 @@ export function CameraCapture({ onRecognized }: { onRecognized: (result: CameraR
     canvas.getContext("2d")!.drawImage(video, 0, 0);
 
     stopStream();
-    setBox(DEFAULT_BOX);
+    setBoxes(DEFAULT_BOXES);
     setError(null);
     setMode("review");
   }
@@ -126,11 +166,16 @@ export function CameraCapture({ onRecognized }: { onRecognized: (result: CameraR
     start();
   }
 
-  function onBoxPointerDown(kind: "move" | "resize") {
+  function close() {
+    stopStream();
+    setMode("idle");
+  }
+
+  function onBoxPointerDown(box: BoxKey, kind: "move" | "resize") {
     return (e: React.PointerEvent) => {
       e.stopPropagation();
       (e.target as Element).setPointerCapture(e.pointerId);
-      dragRef.current = { kind, startX: e.clientX, startY: e.clientY, startBox: box };
+      dragRef.current = { box, kind, startX: e.clientX, startY: e.clientY, startBox: boxes[box] };
     };
   }
 
@@ -144,68 +189,52 @@ export function CameraCapture({ onRecognized }: { onRecognized: (result: CameraR
     const dyPct = ((e.clientY - drag.startY) / rect.height) * 100;
     const { startBox } = drag;
 
-    if (drag.kind === "move") {
-      setBox({
-        ...startBox,
-        x: clamp(startBox.x + dxPct, 0, 100 - startBox.w),
-        y: clamp(startBox.y + dyPct, 0, 100 - startBox.h),
-      });
-    } else {
-      setBox({
-        ...startBox,
-        w: clamp(startBox.w + dxPct, 8, 100 - startBox.x),
-        h: clamp(startBox.h + dyPct, 4, 100 - startBox.y),
-      });
-    }
+    const nextBox: Box =
+      drag.kind === "move"
+        ? {
+            ...startBox,
+            x: clamp(startBox.x + dxPct, 0, 100 - startBox.w),
+            y: clamp(startBox.y + dyPct, 0, 100 - startBox.h),
+          }
+        : {
+            ...startBox,
+            w: clamp(startBox.w + dxPct, 6, 100 - startBox.x),
+            h: clamp(startBox.h + dyPct, 3, 100 - startBox.y),
+          };
+
+    setBoxes((prev) => ({ ...prev, [drag.box]: nextBox }));
   }
 
   function onPointerUp() {
     dragRef.current = null;
   }
 
-  async function readName() {
+  async function readCard() {
     const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container) return;
+    if (!canvas) return;
 
     setProcessing(true);
     setError(null);
     try {
-      // El <canvas> ocupa el 100% del contenedor y define su tamaño (ver CSS), así
-      // que un porcentaje del contenedor es directamente el mismo porcentaje de la
-      // resolución nativa del canvas — no hace falta ningún factor de escala extra.
-      const cropCanvas = document.createElement("canvas");
-      const cropW = (box.w / 100) * canvas.width;
-      const cropH = (box.h / 100) * canvas.height;
-      cropCanvas.width = Math.max(1, Math.round(cropW));
-      cropCanvas.height = Math.max(1, Math.round(cropH));
-      cropCanvas
-        .getContext("2d")!
-        .drawImage(
-          canvas,
-          (box.x / 100) * canvas.width,
-          (box.y / 100) * canvas.height,
-          cropW,
-          cropH,
-          0,
-          0,
-          cropCanvas.width,
-          cropCanvas.height,
-        );
-
-      const processed = preprocess(cropCanvas, 100);
+      const nameCrop = preprocess(cropFrom(canvas, boxes.name), 100);
+      const setCodeCrop = preprocess(cropFrom(canvas, boxes.setCode), 70);
 
       const worker = await createWorker("eng");
       await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_LINE });
-      const { data } = await worker.recognize(processed);
+
+      const nameResult = await worker.recognize(nameCrop);
+      const setCodeResult = await worker.recognize(setCodeCrop);
       await worker.terminate();
 
-      const name = cleanRecognizedName(data.text);
+      const name = cleanRecognizedName(nameResult.data.text);
       if (!name || name.length < 2) {
-        setError("No se pudo leer texto ahí. Ajusta el recuadro para que quede justo sobre el nombre y prueba de nuevo.");
+        setError("No se pudo leer el nombre. Ajusta el recuadro amarillo para que quede justo sobre el nombre y prueba de nuevo.");
         return;
       }
-      onRecognized({ name });
+
+      const setCode = cleanRecognizedSetCode(setCodeResult.data.text);
+      onRecognized({ name, setCode: setCode || undefined });
+      close();
     } catch {
       setError("Falló el reconocimiento de texto. Prueba de nuevo.");
     } finally {
@@ -232,14 +261,7 @@ export function CameraCapture({ onRecognized }: { onRecognized: (result: CameraR
           <button type="button" className="btn" onClick={capturePhoto}>
             Capturar foto
           </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => {
-              stopStream();
-              setMode("idle");
-            }}
-          >
+          <button type="button" className="btn btn-secondary" onClick={close}>
             Cerrar cámara
           </button>
         </div>
@@ -254,22 +276,45 @@ export function CameraCapture({ onRecognized }: { onRecognized: (result: CameraR
         >
           <canvas ref={canvasRef} className="camera-video" />
           <div
-            className="crop-box"
-            style={{ left: `${box.x}%`, top: `${box.y}%`, width: `${box.w}%`, height: `${box.h}%` }}
-            onPointerDown={onBoxPointerDown("move")}
+            className="crop-box crop-box--name"
+            style={{
+              left: `${boxes.name.x}%`,
+              top: `${boxes.name.y}%`,
+              width: `${boxes.name.w}%`,
+              height: `${boxes.name.h}%`,
+            }}
+            onPointerDown={onBoxPointerDown("name", "move")}
           >
-            <div className="crop-box__handle" onPointerDown={onBoxPointerDown("resize")} />
+            <span className="crop-box__label">Nombre</span>
+            <div className="crop-box__handle" onPointerDown={onBoxPointerDown("name", "resize")} />
+          </div>
+          <div
+            className="crop-box crop-box--set"
+            style={{
+              left: `${boxes.setCode.x}%`,
+              top: `${boxes.setCode.y}%`,
+              width: `${boxes.setCode.w}%`,
+              height: `${boxes.setCode.h}%`,
+            }}
+            onPointerDown={onBoxPointerDown("setCode", "move")}
+          >
+            <span className="crop-box__label">Set</span>
+            <div className="crop-box__handle" onPointerDown={onBoxPointerDown("setCode", "resize")} />
           </div>
         </div>
         <p className="card-meta" style={{ marginTop: 6 }}>
-          Arrastra y redimensiona el recuadro hasta que quede justo sobre el nombre de la carta.
+          Ajusta el recuadro amarillo sobre el nombre, y el azul sobre el código de expansión (pie de la
+          carta, p.ej. "ELD"). El azul es opcional — si no lo ves claro, déjalo donde esté.
         </p>
         <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-          <button type="button" className="btn" onClick={readName} disabled={processing}>
-            {processing ? "Leyendo…" : "Leer nombre"}
+          <button type="button" className="btn" onClick={readCard} disabled={processing}>
+            {processing ? "Leyendo…" : "Leer carta"}
           </button>
           <button type="button" className="btn btn-secondary" onClick={retake}>
             Repetir foto
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={close}>
+            Cerrar
           </button>
         </div>
       </div>
