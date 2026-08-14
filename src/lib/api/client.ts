@@ -1,0 +1,116 @@
+import type {
+  AddInventoryItemRequest,
+  CardDTO,
+  IdentifyCandidateDTO,
+  IdentifyCardRequest,
+  InventoryItemDTO,
+  InventoryItemViewDTO,
+  InventoryValueDTO,
+  ListInventoryParams,
+  PriceSnapshotDTO,
+  SearchCardsParams,
+  UpdateInventoryItemRequest,
+} from "./types";
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export interface MagicInventoryApiClientConfig {
+  /** p.ej. "http://localhost:3000" o "https://magic-inventory-api.onrender.com" */
+  baseUrl: string;
+  apiKey: string;
+}
+
+function buildQueryString(params: object): string {
+  const search = new URLSearchParams();
+  const entries = Object.entries(params) as [string, string | number | string[] | undefined][];
+  for (const [key, value] of entries) {
+    if (value === undefined) continue;
+    search.set(key, Array.isArray(value) ? value.join(",") : String(value));
+  }
+  const qs = search.toString();
+  return qs ? `?${qs}` : "";
+}
+
+/**
+ * Cliente HTTP para la API de Magic Inventory. Usa `fetch`, disponible tal cual
+ * en navegadores, React Native y Node 18+, por lo que este archivo se comparte
+ * sin cambios entre la web (apps/web) y la futura app React Native.
+ */
+export class MagicInventoryApiClient {
+  private readonly config: MagicInventoryApiClientConfig;
+
+  constructor(config: MagicInventoryApiClientConfig) {
+    this.config = config;
+  }
+
+  private async request<T>(path: string, options: RequestInit = {}): Promise<T> {
+    const res = await fetch(`${this.config.baseUrl}${path}`, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        "X-API-Key": this.config.apiKey,
+        ...options.headers,
+      },
+    });
+
+    if (!res.ok) {
+      const body = await res.json().catch(() => null);
+      throw new ApiError(
+        res.status,
+        body?.error?.code ?? "UNKNOWN_ERROR",
+        body?.error?.message ?? res.statusText,
+      );
+    }
+
+    if (res.status === 204) {
+      return undefined as T;
+    }
+    return (await res.json()) as T;
+  }
+
+  identifyCard(input: IdentifyCardRequest): Promise<{ candidates: IdentifyCandidateDTO[] }> {
+    return this.request("/cards/identify", { method: "POST", body: JSON.stringify(input) });
+  }
+
+  searchCards(params: SearchCardsParams = {}): Promise<{ cards: CardDTO[] }> {
+    return this.request(`/cards${buildQueryString(params)}`);
+  }
+
+  getCard(id: string): Promise<{ card: CardDTO; latestPrice: PriceSnapshotDTO | null }> {
+    return this.request(`/cards/${id}`);
+  }
+
+  getPriceHistory(id: string, days?: number): Promise<{ history: PriceSnapshotDTO[] }> {
+    return this.request(`/cards/${id}/price-history${buildQueryString({ days })}`);
+  }
+
+  addInventoryItem(input: AddInventoryItemRequest): Promise<{ item: InventoryItemDTO }> {
+    return this.request("/inventory", { method: "POST", body: JSON.stringify(input) });
+  }
+
+  listInventory(params: ListInventoryParams = {}): Promise<{ items: InventoryItemViewDTO[] }> {
+    return this.request(`/inventory${buildQueryString(params)}`);
+  }
+
+  updateInventoryItem(id: string, input: UpdateInventoryItemRequest): Promise<{ item: InventoryItemDTO }> {
+    return this.request(`/inventory/${id}`, { method: "PATCH", body: JSON.stringify(input) });
+  }
+
+  removeInventoryItem(id: string): Promise<void> {
+    return this.request(`/inventory/${id}`, { method: "DELETE" });
+  }
+
+  getInventoryValue(): Promise<InventoryValueDTO> {
+    return this.request("/inventory/value");
+  }
+}
