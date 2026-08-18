@@ -1,43 +1,43 @@
 :root {
-  --bg: #f4f4fb;
-  --bg-alt: #eceafa;
-  --surface: #ffffff;
-  --surface-alt: #f6f6fc;
-  --border: #e5e4f2;
-  --border-strong: #d8d6ec;
-  --text: #1b1b2f;
-  --text-muted: #6d6d87;
-  --text-faint: #9b9bb3;
+  --bg: #131120;
+  --bg-alt: #1c1830;
+  --surface: #1c1a2b;
+  --surface-alt: #242235;
+  --border: #322e47;
+  --border-strong: #423c5e;
+  --text: #eeedf6;
+  --text-muted: #a8a4c2;
+  --text-faint: #7a769a;
 
-  --accent: #6d5ce8;
-  --accent-hover: #5a49d6;
-  --accent-soft: #eeecfd;
-  --accent-soft-strong: #e0dbfa;
+  --accent: #8b7cf6;
+  --accent-hover: #a396ff;
+  --accent-soft: #2c2650;
+  --accent-soft-strong: #3a3268;
 
-  --gold: #a3720b;
-  --gold-bg: #fbf0d6;
+  --gold: #e0b34d;
+  --gold-bg: #3a3016;
 
-  --danger: #e0403f;
-  --danger-bg: #fdeceb;
-  --success: #1a9c6b;
-  --success-bg: #e3f8ef;
+  --danger: #ff6b6b;
+  --danger-bg: #3a1d20;
+  --success: #3ddc9a;
+  --success-bg: #163829;
 
   --mana-w: #f8f6d8;
-  --mana-u: #0e68ab;
-  --mana-b: #4a4a4a;
-  --mana-r: #d3202a;
-  --mana-g: #00733e;
+  --mana-u: #4fa8e0;
+  --mana-b: #9b95b3;
+  --mana-r: #e3625f;
+  --mana-g: #4bab74;
 
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 18px;
   --radius-full: 999px;
 
-  --shadow-sm: 0 1px 2px rgba(30, 24, 74, 0.06);
-  --shadow-md: 0 6px 20px rgba(30, 24, 74, 0.08);
-  --shadow-lg: 0 16px 40px rgba(30, 24, 74, 0.16);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.55);
 
-  color-scheme: light;
+  color-scheme: dark;
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
 }
 
@@ -647,7 +647,7 @@ textarea {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  border: 1px solid rgba(0, 0, 0, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.15);
   display: inline-block;
   box-shadow: var(--shadow-sm);
 }
@@ -888,7 +888,7 @@ textarea {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(20, 16, 46, 0.5);
+  background: rgba(5, 4, 12, 0.65);
   backdrop-filter: blur(2px);
   display: flex;
   align-items: center;
