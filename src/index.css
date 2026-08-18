@@ -214,6 +214,34 @@ textarea {
   border-radius: 4px;
   background: var(--border);
   flex-shrink: 0;
+  cursor: pointer;
+}
+
+.card-hover-preview {
+  position: fixed;
+  z-index: 200;
+  pointer-events: none;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  animation: card-hover-fade-in 0.08s ease-out;
+}
+
+.card-hover-preview img {
+  display: block;
+  width: 260px;
+  height: auto;
+}
+
+@keyframes card-hover-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .card-thumb--lg {

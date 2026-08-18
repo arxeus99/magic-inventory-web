@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { CardIdentifySearch } from "../components/CardIdentifySearch";
+import { CardThumb } from "../components/CardThumb";
 import { ColorPips } from "../components/ColorPips";
 import { ErrorState, LoadingState } from "../components/LoadingState";
 import { OwnershipPrompt } from "../components/OwnershipPrompt";
@@ -173,9 +174,11 @@ export function DeckDetailPage() {
           {commander?.card ? (
             <div className="card-surface" style={{ padding: "0.75rem" }}>
               <div className="candidate-card" style={{ border: "none", cursor: "default", padding: 0 }}>
-                {commander.card.images.small && (
-                  <img className="card-thumb" src={commander.card.images.small} alt={commander.card.name} />
-                )}
+                <CardThumb
+                  src={commander.card.images.small}
+                  previewSrc={commander.card.images.normal}
+                  alt={commander.card.name}
+                />
                 <div>
                   <div className="card-name">{commander.card.name}</div>
                   <div className="card-meta" style={{ display: "flex", alignItems: "center", gap: 5 }}>
@@ -227,8 +230,8 @@ export function DeckDetailPage() {
                 <tr key={entry.cardId}>
                   <td>
                     <div className="card-row">
-                      {entry.card?.images.small && (
-                        <img className="card-thumb" src={entry.card.images.small} alt={entry.card.name} />
+                      {entry.card && (
+                        <CardThumb src={entry.card.images.small} previewSrc={entry.card.images.normal} alt={entry.card.name} />
                       )}
                       <div>
                         <div className="card-name">{entry.card?.name ?? "—"}</div>

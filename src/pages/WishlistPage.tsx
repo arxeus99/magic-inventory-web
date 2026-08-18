@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CardIdentifySearch } from "../components/CardIdentifySearch";
+import { CardThumb } from "../components/CardThumb";
 import { ColorPips } from "../components/ColorPips";
 import { ErrorState, LoadingState } from "../components/LoadingState";
 import { RarityBadge } from "../components/RarityBadge";
@@ -76,8 +77,8 @@ export function WishlistPage() {
                 <tr key={view.id}>
                   <td>
                     <div className="card-row">
-                      {view.card?.images.small && (
-                        <img className="card-thumb" src={view.card.images.small} alt={view.card.name} />
+                      {view.card && (
+                        <CardThumb src={view.card.images.small} previewSrc={view.card.images.normal} alt={view.card.name} />
                       )}
                       <div>
                         <div className="card-name">{view.card?.name ?? "—"}</div>

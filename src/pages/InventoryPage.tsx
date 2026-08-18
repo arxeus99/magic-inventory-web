@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { CardThumb } from "../components/CardThumb";
 import { ColorPips } from "../components/ColorPips";
 import { ErrorState, LoadingState } from "../components/LoadingState";
 import { Modal } from "../components/Modal";
@@ -156,8 +157,8 @@ export function InventoryPage() {
                   <tr key={view.id}>
                     <td>
                       <Link to={`/cards/${view.cardId}`} className="card-row" style={{ textDecoration: "none", color: "inherit" }}>
-                        {view.card?.images.small && (
-                          <img className="card-thumb" src={view.card.images.small} alt={view.card.name} />
+                        {view.card && (
+                          <CardThumb src={view.card.images.small} previewSrc={view.card.images.normal} alt={view.card.name} />
                         )}
                         <div>
                           <div className="card-name">{view.card?.name ?? "—"}</div>

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { CameraCapture, type CameraRecognition } from "../components/CameraCapture";
+import { CardThumb } from "../components/CardThumb";
 import { ColorPips } from "../components/ColorPips";
 import { ErrorState } from "../components/LoadingState";
 import { Modal } from "../components/Modal";
@@ -147,9 +148,11 @@ export function AddCardPage() {
               className={`candidate-card${chosenCard?.id === candidate.card.id ? " selected" : ""}`}
               onClick={() => selectCandidate(candidate)}
             >
-              {candidate.card.images.small && (
-                <img className="card-thumb" src={candidate.card.images.small} alt={candidate.card.name} />
-              )}
+              <CardThumb
+                src={candidate.card.images.small}
+                previewSrc={candidate.card.images.normal}
+                alt={candidate.card.name}
+              />
               <div>
                 <div className="card-name">{candidate.card.name}</div>
                 <div className="card-meta" style={{ display: "flex", alignItems: "center", gap: 5 }}>
@@ -172,9 +175,7 @@ export function AddCardPage() {
         <>
           <div className="card-surface" style={{ padding: "0.9rem", marginTop: "1.25rem" }}>
             <div className="candidate-card" style={{ border: "none", cursor: "default", padding: 0 }}>
-              {chosenCard.images.small && (
-                <img className="card-thumb" src={chosenCard.images.small} alt={chosenCard.name} />
-              )}
+              <CardThumb src={chosenCard.images.small} previewSrc={chosenCard.images.normal} alt={chosenCard.name} />
               <div>
                 <div className="card-name">{chosenCard.name}</div>
                 <div className="card-meta" style={{ display: "flex", alignItems: "center", gap: 5 }}>

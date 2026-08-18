@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "../lib/apiClient";
 import type { PrintingDTO } from "../lib/api";
 import { formatUsd } from "../lib/format";
+import { CardThumb } from "./CardThumb";
 import { ErrorState, LoadingState } from "./LoadingState";
 import { RarityBadge } from "./RarityBadge";
 import { SetIcon } from "./SetIcon";
@@ -37,9 +38,11 @@ export function PrintingPicker({
           className={`candidate-card${printing.card.id === currentCardId ? " selected" : ""}`}
           onClick={() => onSelect(printing)}
         >
-          {printing.card.images.small && (
-            <img className="card-thumb" src={printing.card.images.small} alt={printing.card.name} />
-          )}
+          <CardThumb
+            src={printing.card.images.small}
+            previewSrc={printing.card.images.normal}
+            alt={printing.card.name}
+          />
           <div>
             <div className="card-name" style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <SetIcon setCode={printing.card.setCode} title={printing.card.setName} />

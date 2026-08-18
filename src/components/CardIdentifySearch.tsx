@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { IdentifyCandidateDTO } from "../lib/api";
 import { apiClient } from "../lib/apiClient";
 import { formatUsd } from "../lib/format";
+import { CardThumb } from "./CardThumb";
 import { ColorPips } from "./ColorPips";
 import { ErrorState } from "./LoadingState";
 import { RarityBadge } from "./RarityBadge";
@@ -63,9 +64,11 @@ export function CardIdentifySearch({
                 setText("");
               }}
             >
-              {candidate.card.images.small && (
-                <img className="card-thumb" src={candidate.card.images.small} alt={candidate.card.name} />
-              )}
+              <CardThumb
+                src={candidate.card.images.small}
+                previewSrc={candidate.card.images.normal}
+                alt={candidate.card.name}
+              />
               <div>
                 <div className="card-name">{candidate.card.name}</div>
                 <div className="card-meta" style={{ display: "flex", alignItems: "center", gap: 5 }}>
