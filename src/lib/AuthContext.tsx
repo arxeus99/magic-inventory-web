@@ -1,16 +1,13 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { apiClient } from "./apiClient";
 import { authStorage } from "./authStorage";
-import type { LoginRequest, RegisterRequest, UserDTO, VerifyEmailRequest } from "./api";
+import type { UserDTO } from "./api";
 
 interface AuthContextValue {
   user: UserDTO | null;
   /** Todavía comprobando si el token guardado sigue siendo válido. */
   isLoading: boolean;
-  register: (input: RegisterRequest) => Promise<void>;
-  verifyEmail: (input: VerifyEmailRequest) => Promise<void>;
-  resendCode: (email: string) => Promise<void>;
-  login: (input: LoginRequest) => Promise<void>;
+  loginWithGoogle: (idToken: string) => Promise<void>;
   logout: () => void;
 }
 
@@ -36,28 +33,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setIsLoading(false));
   }, []);
 
-  function applySession(token: string, user: UserDTO) {
+  async function loginWithGoogle(idToken: string) {
+    const { token, user } = await apiClient.loginWithGoogle({ idToken });
     authStorage.setToken(token);
     apiClient.setToken(token);
     setUser(user);
-  }
-
-  async function register(input: RegisterRequest) {
-    await apiClient.register(input);
-  }
-
-  async function verifyEmail(input: VerifyEmailRequest) {
-    const { token, user } = await apiClient.verifyEmail(input);
-    applySession(token, user);
-  }
-
-  async function resendCode(email: string) {
-    await apiClient.resendCode({ email });
-  }
-
-  async function login(input: LoginRequest) {
-    const { token, user } = await apiClient.login(input);
-    applySession(token, user);
   }
 
   function logout() {
@@ -67,9 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, register, verifyEmail, resendCode, login, logout }}>
-      {children}
-    </AuthContext.Provider>
+    <AuthContext.Provider value={{ user, isLoading, loginWithGoogle, logout }}>{children}</AuthContext.Provider>
   );
 }
 

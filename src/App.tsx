@@ -8,8 +8,6 @@ import { DeckDetailPage } from "./pages/DeckDetailPage";
 import { DecksPage } from "./pages/DecksPage";
 import { InventoryPage } from "./pages/InventoryPage";
 import { LoginPage } from "./pages/LoginPage";
-import { RegisterPage } from "./pages/RegisterPage";
-import { VerifyEmailPage } from "./pages/VerifyEmailPage";
 import { WishlistPage } from "./pages/WishlistPage";
 import { useAuth } from "./lib/AuthContext";
 import type { ReactElement } from "react";
@@ -33,8 +31,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/register" element={<RegisterPage />} />
-      <Route path="/verify-email" element={<VerifyEmailPage />} />
+      <Route path="/register" element={<Navigate to="/login" replace />} />
+      <Route path="/verify-email" element={<Navigate to="/login" replace />} />
 
       <Route
         element={

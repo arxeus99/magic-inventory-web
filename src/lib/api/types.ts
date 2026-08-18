@@ -22,28 +22,8 @@ export interface AdminUserDTO {
   createdAt: string;
 }
 
-export interface RegisterRequest {
-  email: string;
-  username: string;
-  password: string;
-}
-
-export interface RegisterResult {
-  email: string;
-}
-
-export interface VerifyEmailRequest {
-  email: string;
-  code: string;
-}
-
-export interface ResendCodeRequest {
-  email: string;
-}
-
-export interface LoginRequest {
-  emailOrUsername: string;
-  password: string;
+export interface GoogleLoginRequest {
+  idToken: string;
 }
 
 export interface AuthResult {

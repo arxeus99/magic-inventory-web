@@ -10,6 +10,7 @@ import type {
   DeckDTO,
   DeckDetailDTO,
   DeckSummaryDTO,
+  GoogleLoginRequest,
   IdentifyCandidateDTO,
   IdentifyCardRequest,
   ImportPreconDeckRequest,
@@ -19,20 +20,15 @@ import type {
   InventorySetSummaryDTO,
   InventoryValueDTO,
   ListInventoryParams,
-  LoginRequest,
   PreconDeckDetailDTO,
   PreconDeckSummaryDTO,
   PriceSnapshotDTO,
   PrintingDTO,
-  RegisterRequest,
-  RegisterResult,
-  ResendCodeRequest,
   SearchCardsParams,
   UpdateDeckRequest,
   UpdateInventoryItemRequest,
   UpdateWishlistItemRequest,
   UserDTO,
-  VerifyEmailRequest,
   WishlistItemDTO,
   WishlistItemViewDTO,
 } from "./types";
@@ -114,20 +110,8 @@ export class MagicInventoryApiClient {
 
   // --- Auth ---
 
-  register(input: RegisterRequest): Promise<RegisterResult> {
-    return this.request("/auth/register", { method: "POST", body: JSON.stringify(input) });
-  }
-
-  verifyEmail(input: VerifyEmailRequest): Promise<AuthResult> {
-    return this.request("/auth/verify-email", { method: "POST", body: JSON.stringify(input) });
-  }
-
-  resendCode(input: ResendCodeRequest): Promise<void> {
-    return this.request("/auth/resend-code", { method: "POST", body: JSON.stringify(input) });
-  }
-
-  login(input: LoginRequest): Promise<AuthResult> {
-    return this.request("/auth/login", { method: "POST", body: JSON.stringify(input) });
+  loginWithGoogle(input: GoogleLoginRequest): Promise<AuthResult> {
+    return this.request("/auth/google", { method: "POST", body: JSON.stringify(input) });
   }
 
   getMe(): Promise<{ user: UserDTO }> {
