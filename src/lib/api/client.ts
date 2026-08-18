@@ -2,6 +2,7 @@ import type {
   AddCardToDeckRequest,
   AddInventoryItemRequest,
   AddWishlistItemRequest,
+  AuthResult,
   CardDTO,
   CardOwnershipDTO,
   CreateDeckRequest,
@@ -17,14 +18,20 @@ import type {
   InventorySetSummaryDTO,
   InventoryValueDTO,
   ListInventoryParams,
+  LoginRequest,
   PreconDeckDetailDTO,
   PreconDeckSummaryDTO,
   PriceSnapshotDTO,
   PrintingDTO,
+  RegisterRequest,
+  RegisterResult,
+  ResendCodeRequest,
   SearchCardsParams,
   UpdateDeckRequest,
   UpdateInventoryItemRequest,
   UpdateWishlistItemRequest,
+  UserDTO,
+  VerifyEmailRequest,
   WishlistItemDTO,
   WishlistItemViewDTO,
 } from "./types";
@@ -44,7 +51,8 @@ export class ApiError extends Error {
 export interface MagicInventoryApiClientConfig {
   /** p.ej. "http://localhost:3000" o "https://magic-inventory-api.onrender.com" */
   baseUrl: string;
-  apiKey: string;
+  /** Token de sesión (JWT) del usuario, si ya hay uno guardado al construir el cliente. */
+  token?: string | null;
 }
 
 function buildQueryString(params: object): string {
@@ -64,21 +72,29 @@ function buildQueryString(params: object): string {
  * sin cambios entre la web (apps/web) y la futura app React Native.
  */
 export class MagicInventoryApiClient {
-  private readonly config: MagicInventoryApiClientConfig;
+  private readonly baseUrl: string;
+  private token: string | null;
 
   constructor(config: MagicInventoryApiClientConfig) {
-    this.config = config;
+    this.baseUrl = config.baseUrl;
+    this.token = config.token ?? null;
+  }
+
+  /** Guarda (o borra, con null) el token de sesión usado en el resto de peticiones. */
+  setToken(token: string | null): void {
+    this.token = token;
   }
 
   private async request<T>(path: string, options: RequestInit = {}): Promise<T> {
-    const res = await fetch(`${this.config.baseUrl}${path}`, {
-      ...options,
-      headers: {
-        "Content-Type": "application/json",
-        "X-API-Key": this.config.apiKey,
-        ...options.headers,
-      },
-    });
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      ...(options.headers as Record<string, string> | undefined),
+    };
+    if (this.token) {
+      headers.Authorization = `Bearer ${this.token}`;
+    }
+
+    const res = await fetch(`${this.baseUrl}${path}`, { ...options, headers });
 
     if (!res.ok) {
       const body = await res.json().catch(() => null);
@@ -93,6 +109,28 @@ export class MagicInventoryApiClient {
       return undefined as T;
     }
     return (await res.json()) as T;
+  }
+
+  // --- Auth ---
+
+  register(input: RegisterRequest): Promise<RegisterResult> {
+    return this.request("/auth/register", { method: "POST", body: JSON.stringify(input) });
+  }
+
+  verifyEmail(input: VerifyEmailRequest): Promise<AuthResult> {
+    return this.request("/auth/verify-email", { method: "POST", body: JSON.stringify(input) });
+  }
+
+  resendCode(input: ResendCodeRequest): Promise<void> {
+    return this.request("/auth/resend-code", { method: "POST", body: JSON.stringify(input) });
+  }
+
+  login(input: LoginRequest): Promise<AuthResult> {
+    return this.request("/auth/login", { method: "POST", body: JSON.stringify(input) });
+  }
+
+  getMe(): Promise<{ user: UserDTO }> {
+    return this.request("/auth/me");
   }
 
   identifyCard(input: IdentifyCardRequest): Promise<{ candidates: IdentifyCandidateDTO[] }> {

@@ -1,12 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { apiClient } from "../lib/apiClient";
+import { useAuth } from "../lib/AuthContext";
 import { formatEur } from "../lib/format";
 
 export function Layout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
+  const { user, logout } = useAuth();
 
   const valueQuery = useQuery({
     queryKey: ["inventory-value"],
@@ -48,6 +51,17 @@ export function Layout() {
               Valor total: <strong>{formatEur(valueQuery.data.totalEur)}</strong>
             </span>
           )}
+          <span className="value-pill">{user?.username}</span>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => {
+              logout();
+              navigate("/login");
+            }}
+          >
+            Cerrar sesión
+          </button>
         </nav>
       </header>
       <Outlet />

@@ -4,6 +4,44 @@
  * (las fechas viajan como strings ISO, no como `Date`).
  */
 
+// --- Auth ---
+
+export interface UserDTO {
+  id: string;
+  email: string;
+  username: string;
+  emailVerified: boolean;
+}
+
+export interface RegisterRequest {
+  email: string;
+  username: string;
+  password: string;
+}
+
+export interface RegisterResult {
+  email: string;
+}
+
+export interface VerifyEmailRequest {
+  email: string;
+  code: string;
+}
+
+export interface ResendCodeRequest {
+  email: string;
+}
+
+export interface LoginRequest {
+  emailOrUsername: string;
+  password: string;
+}
+
+export interface AuthResult {
+  token: string;
+  user: UserDTO;
+}
+
 export const RARITIES = ["common", "uncommon", "rare", "special", "mythic", "bonus"] as const;
 export type Rarity = (typeof RARITIES)[number];
 
