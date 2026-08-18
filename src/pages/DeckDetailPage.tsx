@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { CardIdentifySearch } from "../components/CardIdentifySearch";
 import { CardThumb } from "../components/CardThumb";
@@ -9,7 +9,11 @@ import { OwnershipPrompt } from "../components/OwnershipPrompt";
 import { SetIcon } from "../components/SetIcon";
 import type { DeckCardViewDTO, IdentifyCandidateDTO } from "../lib/api";
 import { apiClient } from "../lib/apiClient";
+import { primaryTypeLabel, TYPE_GROUP_ORDER } from "../lib/cardType";
 import { formatEur } from "../lib/format";
+import { useCollapsedTypeGroups } from "../lib/useCollapsedTypeGroups";
+
+const DECK_COLUMN_COUNT = 6;
 
 type PendingAction =
   | { type: "addCard"; candidate: IdentifyCandidateDTO }
@@ -24,6 +28,7 @@ export function DeckDetailPage() {
   const [nameDraft, setNameDraft] = useState("");
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [resolving, setResolving] = useState(false);
+  const { collapsed, toggle: toggleGroup } = useCollapsedTypeGroups();
 
   const deckQuery = useQuery({
     queryKey: ["deck", deckId],
@@ -106,6 +111,20 @@ export function DeckDetailPage() {
       setResolving(false);
     }
   }
+
+  const groups = useMemo(() => {
+    const entries = deckQuery.data?.entries ?? [];
+    const byType = new Map<string, DeckCardViewDTO[]>();
+    for (const entry of entries) {
+      const label = primaryTypeLabel(entry.card?.typeLine);
+      if (!byType.has(label)) byType.set(label, []);
+      byType.get(label)!.push(entry);
+    }
+    return TYPE_GROUP_ORDER.filter((label) => byType.has(label)).map((label) => ({
+      label,
+      items: byType.get(label)!,
+    }));
+  }, [deckQuery.data]);
 
   if (deckQuery.isLoading) return <LoadingState label="Cargando mazo…" />;
   if (deckQuery.isError || !deckQuery.data) return <ErrorState message="No se pudo cargar el mazo." />;
@@ -233,65 +252,87 @@ export function DeckDetailPage() {
                 <th></th>
               </tr>
             </thead>
-            <tbody>
-              {entries.map((entry: DeckCardViewDTO) => (
-                <tr key={entry.cardId}>
-                  <td className="cell-primary">
-                    <div className="card-row">
-                      {entry.card && (
-                        <CardThumb src={entry.card.images.small} previewSrc={entry.card.images.normal} alt={entry.card.name} />
-                      )}
-                      <div>
-                        <div className="card-name">{entry.card?.name ?? "—"}</div>
-                        <div className="card-meta" style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                          {entry.card && <SetIcon setCode={entry.card.setCode} title={entry.card.setName} />}
-                          {entry.card?.setCode.toUpperCase()}
-                        </div>
-                      </div>
-                    </div>
-                  </td>
-                  <td data-label="Color">{entry.card && <ColorPips colors={entry.card.colorIdentity} />}</td>
-                  <td data-label="Cantidad">
-                    <div className="qty-controls">
+            {groups.map((group) => {
+              const isCollapsed = collapsed.has(group.label);
+              return (
+                <tbody key={group.label}>
+                  <tr className="type-group-header">
+                    <td colSpan={DECK_COLUMN_COUNT}>
                       <button
                         type="button"
-                        disabled={entry.quantity <= 1}
-                        onClick={() =>
-                          setQuantityMutation.mutate({ cardId: entry.cardId, quantity: entry.quantity - 1 })
-                        }
+                        className="type-group-header__btn"
+                        onClick={() => toggleGroup(group.label)}
                       >
-                        −
+                        <span className={`type-group-header__chevron${isCollapsed ? " collapsed" : ""}`}>▾</span>
+                        {group.label} · {group.items.length}
                       </button>
-                      {entry.quantity}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setQuantityMutation.mutate({ cardId: entry.cardId, quantity: entry.quantity + 1 })
-                        }
-                      >
-                        +
-                      </button>
-                    </div>
-                  </td>
-                  <td
-                    data-label="Tienes"
-                    className={entry.ownedQuantity < entry.quantity ? "state-message--error" : "card-meta"}
-                  >
-                    {entry.ownedQuantity}
-                  </td>
-                  <td data-label="Precio">{formatEur(entry.latestPrice?.eur)}</td>
-                  <td className="cell-actions">
-                    <button
-                      type="button"
-                      className="btn btn-danger"
-                      onClick={() => removeCardMutation.mutate(entry.cardId)}
-                    >
-                      Quitar
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
+                    </td>
+                  </tr>
+                  {!isCollapsed &&
+                    group.items.map((entry: DeckCardViewDTO) => (
+                      <tr key={entry.cardId}>
+                        <td className="cell-primary">
+                          <div className="card-row">
+                            {entry.card && (
+                              <CardThumb
+                                src={entry.card.images.small}
+                                previewSrc={entry.card.images.normal}
+                                alt={entry.card.name}
+                              />
+                            )}
+                            <div>
+                              <div className="card-name">{entry.card?.name ?? "—"}</div>
+                              <div className="card-meta" style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                                {entry.card && <SetIcon setCode={entry.card.setCode} title={entry.card.setName} />}
+                                {entry.card?.setCode.toUpperCase()}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td data-label="Color">{entry.card && <ColorPips colors={entry.card.colorIdentity} />}</td>
+                        <td data-label="Cantidad">
+                          <div className="qty-controls">
+                            <button
+                              type="button"
+                              disabled={entry.quantity <= 1}
+                              onClick={() =>
+                                setQuantityMutation.mutate({ cardId: entry.cardId, quantity: entry.quantity - 1 })
+                              }
+                            >
+                              −
+                            </button>
+                            {entry.quantity}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setQuantityMutation.mutate({ cardId: entry.cardId, quantity: entry.quantity + 1 })
+                              }
+                            >
+                              +
+                            </button>
+                          </div>
+                        </td>
+                        <td
+                          data-label="Tienes"
+                          className={entry.ownedQuantity < entry.quantity ? "state-message--error" : "card-meta"}
+                        >
+                          {entry.ownedQuantity}
+                        </td>
+                        <td data-label="Precio">{formatEur(entry.latestPrice?.eur)}</td>
+                        <td className="cell-actions">
+                          <button
+                            type="button"
+                            className="btn btn-danger"
+                            onClick={() => removeCardMutation.mutate(entry.cardId)}
+                          >
+                            Quitar
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              );
+            })}
           </table>
         </div>
       )}

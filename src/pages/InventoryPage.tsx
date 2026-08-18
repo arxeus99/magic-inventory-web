@@ -12,6 +12,7 @@ import { SetIcon } from "../components/SetIcon";
 import { apiClient } from "../lib/apiClient";
 import { primaryTypeLabel, TYPE_GROUP_ORDER } from "../lib/cardType";
 import { formatEur } from "../lib/format";
+import { useCollapsedTypeGroups } from "../lib/useCollapsedTypeGroups";
 import type { InventoryItemViewDTO, InventorySortField, ManaColor, SortDirection } from "../lib/api";
 import { MANA_COLORS, RARITIES } from "../lib/api";
 
@@ -27,7 +28,9 @@ export function InventoryPage() {
   const [sortBy, setSortBy] = useState<InventorySortField>("createdAt");
   const [sortDir, setSortDir] = useState<SortDirection>("desc");
   const [page, setPage] = useState(0);
+  const [pageJump, setPageJump] = useState("");
   const [editingItem, setEditingItem] = useState<InventoryItemViewDTO | null>(null);
+  const { collapsed, toggle: toggleGroup } = useCollapsedTypeGroups();
 
   const queryClient = useQueryClient();
 
@@ -201,14 +204,19 @@ export function InventoryPage() {
                 <th></th>
               </tr>
             </thead>
-            {groups.map((group) => (
+            {groups.map((group) => {
+              const isCollapsed = collapsed.has(group.label);
+              return (
               <tbody key={group.label}>
                 <tr className="type-group-header">
                   <td colSpan={COLUMN_COUNT}>
-                    {group.label} · {group.items.length}
+                    <button type="button" className="type-group-header__btn" onClick={() => toggleGroup(group.label)}>
+                      <span className={`type-group-header__chevron${isCollapsed ? " collapsed" : ""}`}>▾</span>
+                      {group.label} · {group.items.length}
+                    </button>
                   </td>
                 </tr>
-                {group.items.map((view) => {
+                {!isCollapsed && group.items.map((view) => {
                   const unitPrice = view.foil ? view.latestPrice?.eurFoil : view.latestPrice?.eur;
                   const subtotal = unitPrice !== null && unitPrice !== undefined ? unitPrice * view.quantity : null;
                   return (
@@ -284,7 +292,8 @@ export function InventoryPage() {
                   );
                 })}
               </tbody>
-            ))}
+              );
+            })}
           </table>
         </div>
       )}
@@ -305,6 +314,31 @@ export function InventoryPage() {
           >
             Siguiente →
           </button>
+          <form
+            className="pagination-jump"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const n = Number(pageJump);
+              if (Number.isInteger(n) && n >= 1 && n <= totalPages) setPage(n - 1);
+              setPageJump("");
+            }}
+          >
+            <label htmlFor="pageJump" className="card-meta">
+              Ir a
+            </label>
+            <input
+              id="pageJump"
+              type="number"
+              min={1}
+              max={totalPages}
+              placeholder={String(page + 1)}
+              value={pageJump}
+              onChange={(e) => setPageJump(e.target.value)}
+            />
+            <button type="submit" className="btn btn-secondary">
+              Ir
+            </button>
+          </form>
         </div>
       )}
 

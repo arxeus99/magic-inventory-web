@@ -380,7 +380,54 @@ textarea {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  padding: 0.5rem 0.9rem !important;
+  padding: 0 !important;
+}
+
+.type-group-header__btn {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.5rem 0.9rem;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.type-group-header__btn:hover {
+  background: var(--accent-soft);
+}
+
+.type-group-header__chevron {
+  display: inline-block;
+  transition: transform 0.12s ease;
+  color: var(--text-faint);
+}
+
+.type-group-header__chevron.collapsed {
+  transform: rotate(-90deg);
+}
+
+.pagination-jump {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.pagination-jump input {
+  width: 3.5rem;
+  padding: 0.4rem 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  text-align: center;
 }
 
 .inventory-table {
@@ -492,7 +539,11 @@ textarea {
 
   .type-group-header td {
     display: block;
-    padding: 0 0 0.4rem 0.2rem !important;
+    padding: 0 !important;
+  }
+
+  .type-group-header__btn {
+    padding: 0 0 0.4rem 0.2rem;
   }
 }
 
