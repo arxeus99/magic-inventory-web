@@ -9,6 +9,7 @@ import { OwnershipPrompt } from "../components/OwnershipPrompt";
 import { SetIcon } from "../components/SetIcon";
 import type { DeckCardViewDTO, IdentifyCandidateDTO } from "../lib/api";
 import { apiClient } from "../lib/apiClient";
+import type { CardListNavState } from "../lib/cardListNav";
 import { primaryTypeLabel, TYPE_GROUP_ORDER } from "../lib/cardType";
 import { formatEur } from "../lib/format";
 import { useCollapsedTypeGroups } from "../lib/useCollapsedTypeGroups";
@@ -132,6 +133,12 @@ export function DeckDetailPage() {
   const { deck, commander, entries, validation, totalValueEur } = deckQuery.data;
   const isCommander = deck.format === "commander";
 
+  const flatIds = [
+    ...(commander ? [commander.cardId] : []),
+    ...groups.flatMap((g) => g.items.map((e) => e.cardId)),
+  ];
+  const listNavState: CardListNavState = { ids: flatIds, backTo: `/decks/${deckId}`, backLabel: `a ${deck.name}` };
+
   return (
     <div>
       <p>
@@ -200,19 +207,26 @@ export function DeckDetailPage() {
           <h2 style={{ fontSize: "1rem", marginBottom: 8 }}>Comandante</h2>
           {commander?.card ? (
             <div className="card-surface" style={{ padding: "0.75rem" }}>
-              <div className="candidate-card" style={{ border: "none", cursor: "default", padding: 0 }}>
-                <CardThumb
-                  src={commander.card.images.small}
-                  previewSrc={commander.card.images.normal}
-                  alt={commander.card.name}
-                />
-                <div>
-                  <div className="card-name">{commander.card.name}</div>
-                  <div className="card-meta" style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                    <SetIcon setCode={commander.card.setCode} title={commander.card.setName} />
-                    {commander.card.setName} · <ColorPips colors={commander.card.colorIdentity} />
+              <div className="candidate-card" style={{ border: "none", padding: 0 }}>
+                <Link
+                  to={`/cards/${commander.cardId}`}
+                  state={listNavState}
+                  className="card-row"
+                  style={{ textDecoration: "none", color: "inherit", flex: 1, minWidth: 0 }}
+                >
+                  <CardThumb
+                    src={commander.card.images.small}
+                    previewSrc={commander.card.images.normal}
+                    alt={commander.card.name}
+                  />
+                  <div>
+                    <div className="card-name">{commander.card.name}</div>
+                    <div className="card-meta" style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                      <SetIcon setCode={commander.card.setCode} title={commander.card.setName} />
+                      {commander.card.setName} · <ColorPips colors={commander.card.colorIdentity} />
+                    </div>
                   </div>
-                </div>
+                </Link>
                 <button
                   type="button"
                   className="edition-link"
@@ -272,7 +286,12 @@ export function DeckDetailPage() {
                     group.items.map((entry: DeckCardViewDTO) => (
                       <tr key={entry.cardId}>
                         <td className="cell-primary">
-                          <div className="card-row">
+                          <Link
+                            to={`/cards/${entry.cardId}`}
+                            state={listNavState}
+                            className="card-row"
+                            style={{ textDecoration: "none", color: "inherit" }}
+                          >
                             {entry.card && (
                               <CardThumb
                                 src={entry.card.images.small}
@@ -287,7 +306,7 @@ export function DeckDetailPage() {
                                 {entry.card?.setCode.toUpperCase()}
                               </div>
                             </div>
-                          </div>
+                          </Link>
                         </td>
                         <td data-label="Color">{entry.card && <ColorPips colors={entry.card.colorIdentity} />}</td>
                         <td data-label="Cantidad">

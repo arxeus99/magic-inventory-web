@@ -1,15 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ColorPips } from "../components/ColorPips";
 import { ErrorState, LoadingState } from "../components/LoadingState";
 import { RarityBadge } from "../components/RarityBadge";
 import { SetIcon } from "../components/SetIcon";
 import { apiClient } from "../lib/apiClient";
+import type { CardListNavState } from "../lib/cardListNav";
 import { formatDate, formatEur, formatUsd } from "../lib/format";
+import { useSwipe } from "../lib/useSwipe";
 
 export function CardDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const listState = (location.state as CardListNavState | null) ?? null;
 
   const cardQuery = useQuery({
     queryKey: ["card", id],
@@ -23,6 +28,23 @@ export function CardDetailPage() {
     enabled: Boolean(id),
   });
 
+  const currentIndex = listState ? listState.ids.indexOf(id!) : -1;
+  const prevId = listState && currentIndex > 0 ? listState.ids[currentIndex - 1] : null;
+  const nextId =
+    listState && currentIndex >= 0 && currentIndex < listState.ids.length - 1
+      ? listState.ids[currentIndex + 1]
+      : null;
+
+  function goTo(targetId: string | null) {
+    if (!targetId) return;
+    navigate(`/cards/${targetId}`, { state: listState, replace: true });
+  }
+
+  const swipeHandlers = useSwipe(
+    () => goTo(nextId),
+    () => goTo(prevId),
+  );
+
   if (cardQuery.isLoading) return <LoadingState label="Cargando carta…" />;
   if (cardQuery.isError || !cardQuery.data) return <ErrorState message="No se pudo cargar la carta." />;
 
@@ -33,10 +55,31 @@ export function CardDetailPage() {
   }));
 
   return (
-    <div>
+    <div className="card-detail-page" {...swipeHandlers}>
       <p>
-        <Link to="/">← Volver al inventario</Link>
+        <Link to={listState?.backTo ?? "/"}>← Volver {listState?.backLabel ?? "al inventario"}</Link>
       </p>
+
+      {prevId && (
+        <button
+          type="button"
+          className="card-detail-nav card-detail-nav--prev"
+          aria-label="Carta anterior"
+          onClick={() => goTo(prevId)}
+        >
+          ‹
+        </button>
+      )}
+      {nextId && (
+        <button
+          type="button"
+          className="card-detail-nav card-detail-nav--next"
+          aria-label="Carta siguiente"
+          onClick={() => goTo(nextId)}
+        >
+          ›
+        </button>
+      )}
 
       <div className="card-detail">
         {card.images.normal && <img className="card-thumb--lg" src={card.images.normal} alt={card.name} />}

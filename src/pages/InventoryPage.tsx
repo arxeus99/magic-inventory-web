@@ -10,6 +10,7 @@ import { RarityBadge } from "../components/RarityBadge";
 import { SetFilterDropdown } from "../components/SetFilterDropdown";
 import { SetIcon } from "../components/SetIcon";
 import { apiClient } from "../lib/apiClient";
+import type { CardListNavState } from "../lib/cardListNav";
 import { primaryTypeLabel, TYPE_GROUP_ORDER } from "../lib/cardType";
 import { formatEur } from "../lib/format";
 import { useCollapsedTypeGroups } from "../lib/useCollapsedTypeGroups";
@@ -111,6 +112,9 @@ export function InventoryPage() {
 
   const total = inventoryQuery.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  const flatIds = useMemo(() => groups.flatMap((g) => g.items.map((i) => i.cardId)), [groups]);
+  const listNavState: CardListNavState = { ids: flatIds, backTo: "/", backLabel: "al inventario" };
 
   return (
     <div>
@@ -224,6 +228,7 @@ export function InventoryPage() {
                       <td className="cell-primary">
                         <Link
                           to={`/cards/${view.cardId}`}
+                          state={listNavState}
                           className="card-row"
                           style={{ textDecoration: "none", color: "inherit" }}
                         >

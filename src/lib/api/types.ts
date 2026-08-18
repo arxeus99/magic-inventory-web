@@ -11,6 +11,15 @@ export interface UserDTO {
   email: string;
   username: string;
   emailVerified: boolean;
+  isAdmin: boolean;
+}
+
+export interface AdminUserDTO {
+  id: string;
+  email: string;
+  username: string;
+  emailVerified: boolean;
+  createdAt: string;
 }
 
 export interface RegisterRequest {

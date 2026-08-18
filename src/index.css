@@ -844,6 +844,46 @@ textarea {
 
 /* ---------- Card detail page ---------- */
 
+.card-detail-page {
+  position: relative;
+}
+
+.card-detail-nav {
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: rgba(28, 26, 43, 0.55);
+  color: var(--text);
+  font-size: 1.8rem;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+  z-index: 40;
+  backdrop-filter: blur(4px);
+}
+
+.card-detail-nav:hover {
+  opacity: 1;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.card-detail-nav--prev {
+  left: 1.5rem;
+}
+
+.card-detail-nav--next {
+  right: 1.5rem;
+}
+
 .card-detail {
   display: flex;
   gap: 2rem;
@@ -1046,6 +1086,9 @@ textarea {
   width: 14px;
   height: 14px;
   object-fit: contain;
+  /* Los SVG de expansión de Scryfall son negros por defecto — invisibles sobre
+     fondo oscuro. Se fuerzan a blanco sin depender del color original del icono. */
+  filter: brightness(0) invert(1);
 }
 
 .set-icon--fallback {
@@ -1059,6 +1102,11 @@ textarea {
 @media (max-width: 760px) {
   .app-shell {
     padding: 0 1rem 3rem;
+  }
+
+  /* En móvil la navegación entre cartas es por swipe, no hacen falta los botones. */
+  .card-detail-nav {
+    display: none;
   }
 
   .top-nav {

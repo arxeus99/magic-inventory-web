@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { LoadingState } from "./components/LoadingState";
 import { AddCardPage } from "./pages/AddCardPage";
+import { AdminPage } from "./pages/AdminPage";
 import { CardDetailPage } from "./pages/CardDetailPage";
 import { DeckDetailPage } from "./pages/DeckDetailPage";
 import { DecksPage } from "./pages/DecksPage";
@@ -17,6 +18,14 @@ function RequireAuth({ children }: { children: ReactElement }) {
   const { user, isLoading } = useAuth();
   if (isLoading) return <LoadingState label="Cargando…" />;
   if (!user) return <Navigate to="/login" replace />;
+  return children;
+}
+
+function RequireAdmin({ children }: { children: ReactElement }) {
+  const { user, isLoading } = useAuth();
+  if (isLoading) return <LoadingState label="Cargando…" />;
+  if (!user) return <Navigate to="/login" replace />;
+  if (!user.isAdmin) return <Navigate to="/" replace />;
   return children;
 }
 
@@ -40,6 +49,14 @@ export default function App() {
         <Route path="decks" element={<DecksPage />} />
         <Route path="decks/:id" element={<DeckDetailPage />} />
         <Route path="wishlist" element={<WishlistPage />} />
+        <Route
+          path="admin"
+          element={
+            <RequireAdmin>
+              <AdminPage />
+            </RequireAdmin>
+          }
+        />
       </Route>
     </Routes>
   );

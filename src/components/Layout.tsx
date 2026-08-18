@@ -46,6 +46,7 @@ export function Layout() {
           <NavLink to="/add">Agregar carta</NavLink>
           <NavLink to="/decks">Mazos</NavLink>
           <NavLink to="/wishlist">Buscados</NavLink>
+          {user?.isAdmin && <NavLink to="/admin">Administración</NavLink>}
           {valueQuery.data && (
             <span className="value-pill">
               Valor total: <strong>{formatEur(valueQuery.data.totalEur)}</strong>

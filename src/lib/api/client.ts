@@ -2,6 +2,7 @@ import type {
   AddCardToDeckRequest,
   AddInventoryItemRequest,
   AddWishlistItemRequest,
+  AdminUserDTO,
   AuthResult,
   CardDTO,
   CardOwnershipDTO,
@@ -131,6 +132,16 @@ export class MagicInventoryApiClient {
 
   getMe(): Promise<{ user: UserDTO }> {
     return this.request("/auth/me");
+  }
+
+  // --- Admin ---
+
+  listUsers(): Promise<{ users: AdminUserDTO[] }> {
+    return this.request("/admin/users");
+  }
+
+  deleteUser(id: string): Promise<void> {
+    return this.request(`/admin/users/${id}`, { method: "DELETE" });
   }
 
   identifyCard(input: IdentifyCardRequest): Promise<{ candidates: IdentifyCandidateDTO[] }> {

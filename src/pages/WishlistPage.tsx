@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { CardIdentifySearch } from "../components/CardIdentifySearch";
 import { CardThumb } from "../components/CardThumb";
 import { ColorPips } from "../components/ColorPips";
@@ -7,6 +8,7 @@ import { RarityBadge } from "../components/RarityBadge";
 import { SetIcon } from "../components/SetIcon";
 import type { IdentifyCandidateDTO } from "../lib/api";
 import { apiClient } from "../lib/apiClient";
+import type { CardListNavState } from "../lib/cardListNav";
 import { formatEur } from "../lib/format";
 
 export function WishlistPage() {
@@ -58,7 +60,13 @@ export function WishlistPage() {
         <p className="state-message">Todavía no hay ninguna carta en la lista de buscados.</p>
       )}
 
-      {wishlistQuery.data && wishlistQuery.data.items.length > 0 && (
+      {wishlistQuery.data && wishlistQuery.data.items.length > 0 && (() => {
+        const listNavState: CardListNavState = {
+          ids: wishlistQuery.data.items.map((view) => view.cardId),
+          backTo: "/wishlist",
+          backLabel: "a buscados",
+        };
+        return (
         <div className="card-surface" style={{ marginTop: "1.25rem" }}>
           <table className="inventory-table">
             <thead>
@@ -76,7 +84,12 @@ export function WishlistPage() {
               {wishlistQuery.data.items.map((view) => (
                 <tr key={view.id}>
                   <td className="cell-primary">
-                    <div className="card-row">
+                    <Link
+                      to={`/cards/${view.cardId}`}
+                      state={listNavState}
+                      className="card-row"
+                      style={{ textDecoration: "none", color: "inherit" }}
+                    >
                       {view.card && (
                         <CardThumb src={view.card.images.small} previewSrc={view.card.images.normal} alt={view.card.name} />
                       )}
@@ -84,7 +97,7 @@ export function WishlistPage() {
                         <div className="card-name">{view.card?.name ?? "—"}</div>
                         <div className="card-meta">{view.card?.typeLine}</div>
                       </div>
-                    </div>
+                    </Link>
                   </td>
                   <td className="card-meta" data-label="Expansión">
                     {view.card && (
@@ -130,7 +143,8 @@ export function WishlistPage() {
             </tbody>
           </table>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
