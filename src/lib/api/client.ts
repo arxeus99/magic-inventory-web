@@ -10,10 +10,14 @@ import type {
   DeckSummaryDTO,
   IdentifyCandidateDTO,
   IdentifyCardRequest,
+  ImportPreconDeckRequest,
+  ImportPreconDeckResultDTO,
   InventoryItemDTO,
   InventoryItemViewDTO,
   InventoryValueDTO,
   ListInventoryParams,
+  PreconDeckDetailDTO,
+  PreconDeckSummaryDTO,
   PriceSnapshotDTO,
   PrintingDTO,
   SearchCardsParams,
@@ -191,5 +195,19 @@ export class MagicInventoryApiClient {
 
   removeCardFromDeck(deckId: string, cardId: string): Promise<DeckDetailDTO> {
     return this.request(`/decks/${deckId}/cards/${cardId}`, { method: "DELETE" });
+  }
+
+  // --- Mazos preconstruidos (Commander) ---
+
+  searchPreconDecks(query: string): Promise<{ decks: PreconDeckSummaryDTO[] }> {
+    return this.request(`/precon-decks/search${buildQueryString({ q: query })}`);
+  }
+
+  getPreconDeck(id: string): Promise<PreconDeckDetailDTO> {
+    return this.request(`/precon-decks/${id}`);
+  }
+
+  importPreconDeck(id: string, input: ImportPreconDeckRequest = {}): Promise<ImportPreconDeckResultDTO> {
+    return this.request(`/precon-decks/${id}/import`, { method: "POST", body: JSON.stringify(input) });
   }
 }

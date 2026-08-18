@@ -235,3 +235,44 @@ export interface AddCardToDeckRequest {
   cardId: string;
   quantity?: number;
 }
+
+// --- Mazos preconstruidos (Commander) ---
+
+export interface PreconDeckSummaryDTO {
+  id: string;
+  name: string;
+  setCode: string;
+  releaseDate: string | null;
+}
+
+export interface PreconDeckCardRefDTO {
+  scryfallId: string;
+  name: string;
+  quantity: number;
+  isCommander: boolean;
+}
+
+export interface PreconDeckDetailDTO {
+  id: string;
+  name: string;
+  setCode: string;
+  releaseDate: string | null;
+  commander: PreconDeckCardRefDTO | null;
+  cards: PreconDeckCardRefDTO[];
+}
+
+export interface ImportPreconDeckRequest {
+  deckName?: string;
+}
+
+export interface MissingCollectionCardDTO {
+  cardId: string;
+  name: string;
+  neededQuantity: number;
+  ownedQuantity: number;
+}
+
+export interface ImportPreconDeckResultDTO {
+  deckId: string;
+  missingFromCollection: MissingCollectionCardDTO[];
+}

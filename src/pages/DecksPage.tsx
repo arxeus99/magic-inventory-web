@@ -1,13 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { PreconDeckImportPanel } from "../components/PreconDeckImportPanel";
 import { ErrorState, LoadingState } from "../components/LoadingState";
 import type { DeckFormat } from "../lib/api";
 import { apiClient } from "../lib/apiClient";
 
+type Mode = "empty" | "precon";
+
 export function DecksPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [mode, setMode] = useState<Mode>("empty");
   const [name, setName] = useState("");
   const [format, setFormat] = useState<DeckFormat>("commander");
 
@@ -25,25 +29,47 @@ export function DecksPage() {
     <div>
       <h1>Mazos</h1>
 
-      <form
-        className="identify-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!name.trim()) return;
-          createMutation.mutate();
-        }}
-      >
-        <input placeholder="Nombre del mazo" value={name} onChange={(e) => setName(e.target.value)} />
-        <select value={format} onChange={(e) => setFormat(e.target.value as DeckFormat)}>
-          <option value="commander">Commander</option>
-          <option value="standard">Standard</option>
-        </select>
-        <button className="btn" type="submit" disabled={createMutation.isPending}>
-          {createMutation.isPending ? "Creando…" : "Crear mazo"}
+      <div className="input-mode-tabs">
+        <button type="button" className={mode === "empty" ? "active" : ""} onClick={() => setMode("empty")}>
+          Crear vacío
         </button>
-      </form>
+        <button type="button" className={mode === "precon" ? "active" : ""} onClick={() => setMode("precon")}>
+          Importar precon de Commander
+        </button>
+      </div>
 
-      {createMutation.isError && <ErrorState message="No se pudo crear el mazo." />}
+      {mode === "empty" && (
+        <>
+          <form
+            className="identify-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!name.trim()) return;
+              createMutation.mutate();
+            }}
+          >
+            <input placeholder="Nombre del mazo" value={name} onChange={(e) => setName(e.target.value)} />
+            <select value={format} onChange={(e) => setFormat(e.target.value as DeckFormat)}>
+              <option value="commander">Commander</option>
+              <option value="standard">Standard</option>
+            </select>
+            <button className="btn" type="submit" disabled={createMutation.isPending}>
+              {createMutation.isPending ? "Creando…" : "Crear mazo"}
+            </button>
+          </form>
+          {createMutation.isError && <ErrorState message="No se pudo crear el mazo." />}
+        </>
+      )}
+
+      {mode === "precon" && (
+        <div style={{ marginBottom: "1.5rem" }}>
+          <p className="card-meta">
+            Busca por nombre un mazo preconstruido oficial de Commander (p.ej. "Necron Dynasties") y se importa
+            completo, con comandante y todas las cartas exactas.
+          </p>
+          <PreconDeckImportPanel />
+        </div>
+      )}
 
       {decksQuery.isLoading && <LoadingState label="Cargando mazos…" />}
       {decksQuery.isError && <ErrorState message="No se pudieron cargar los mazos." />}
