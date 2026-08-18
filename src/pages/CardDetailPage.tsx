@@ -6,7 +6,7 @@ import { ErrorState, LoadingState } from "../components/LoadingState";
 import { RarityBadge } from "../components/RarityBadge";
 import { SetIcon } from "../components/SetIcon";
 import { apiClient } from "../lib/apiClient";
-import { formatDate, formatUsd } from "../lib/format";
+import { formatDate, formatEur, formatUsd } from "../lib/format";
 
 export function CardDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -29,7 +29,7 @@ export function CardDetailPage() {
   const { card, latestPrice } = cardQuery.data;
   const chartData = (historyQuery.data?.history ?? []).map((snapshot) => ({
     date: formatDate(snapshot.date),
-    usd: snapshot.usd,
+    eur: snapshot.eur,
   }));
 
   return (
@@ -56,16 +56,16 @@ export function CardDetailPage() {
 
           <div className="price-grid">
             <div className="price-tile">
+              <div className="price-tile__label">EUR</div>
+              <div className="price-tile__value">{formatEur(latestPrice?.eur)}</div>
+            </div>
+            <div className="price-tile">
+              <div className="price-tile__label">EUR Foil</div>
+              <div className="price-tile__value">{formatEur(latestPrice?.eurFoil)}</div>
+            </div>
+            <div className="price-tile">
               <div className="price-tile__label">USD</div>
               <div className="price-tile__value">{formatUsd(latestPrice?.usd)}</div>
-            </div>
-            <div className="price-tile">
-              <div className="price-tile__label">USD Foil</div>
-              <div className="price-tile__value">{formatUsd(latestPrice?.usdFoil)}</div>
-            </div>
-            <div className="price-tile">
-              <div className="price-tile__label">EUR</div>
-              <div className="price-tile__value">{formatUsd(latestPrice?.eur)}</div>
             </div>
             <div className="price-tile">
               <div className="price-tile__label">Tix</div>
@@ -80,8 +80,8 @@ export function CardDetailPage() {
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                   <XAxis dataKey="date" tick={{ fontSize: 11 }} />
                   <YAxis tick={{ fontSize: 11 }} width={50} />
-                  <Tooltip formatter={(value) => formatUsd(Number(value))} />
-                  <Line type="monotone" dataKey="usd" stroke="var(--accent)" strokeWidth={2} dot={false} />
+                  <Tooltip formatter={(value) => formatEur(Number(value))} />
+                  <Line type="monotone" dataKey="eur" stroke="var(--accent)" strokeWidth={2} dot={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>

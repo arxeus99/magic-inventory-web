@@ -7,7 +7,7 @@ import { RarityBadge } from "../components/RarityBadge";
 import { SetIcon } from "../components/SetIcon";
 import type { IdentifyCandidateDTO } from "../lib/api";
 import { apiClient } from "../lib/apiClient";
-import { formatUsd } from "../lib/format";
+import { formatEur } from "../lib/format";
 
 export function WishlistPage() {
   const queryClient = useQueryClient();
@@ -114,14 +114,16 @@ export function WishlistPage() {
                       </button>
                     </div>
                   </td>
-                  <td data-label="Precio">{formatUsd(view.latestPrice?.usd)}</td>
-                  <td className="cell-actions" style={{ gap: 6 }}>
-                    <button type="button" className="btn btn-secondary" onClick={() => moveMutation.mutate(view.id)}>
-                      Ya la tengo
-                    </button>
-                    <button type="button" className="btn btn-danger" onClick={() => removeMutation.mutate(view.id)}>
-                      Quitar
-                    </button>
+                  <td data-label="Precio">{formatEur(view.latestPrice?.eur)}</td>
+                  <td className="cell-actions">
+                    <span className="actions-group">
+                      <button type="button" className="btn btn-secondary" onClick={() => moveMutation.mutate(view.id)}>
+                        Ya la tengo
+                      </button>
+                      <button type="button" className="btn btn-danger" onClick={() => removeMutation.mutate(view.id)}>
+                        Quitar
+                      </button>
+                    </span>
                   </td>
                 </tr>
               ))}

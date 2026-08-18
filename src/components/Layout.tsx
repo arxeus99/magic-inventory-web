@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { apiClient } from "../lib/apiClient";
-import { formatUsd } from "../lib/format";
+import { formatEur } from "../lib/format";
 
 export function Layout() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -45,7 +45,7 @@ export function Layout() {
           <NavLink to="/wishlist">Buscados</NavLink>
           {valueQuery.data && (
             <span className="value-pill">
-              Valor total: <strong>{formatUsd(valueQuery.data.totalUsd)}</strong>
+              Valor total: <strong>{formatEur(valueQuery.data.totalEur)}</strong>
             </span>
           )}
         </nav>

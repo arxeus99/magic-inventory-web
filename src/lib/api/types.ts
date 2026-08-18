@@ -81,8 +81,14 @@ export interface PrintingDTO {
 
 export interface InventoryValueDTO {
   totalUsd: number;
+  totalEur: number;
   itemsCounted: number;
   itemsMissingPrice: number;
+}
+
+export interface InventorySetSummaryDTO {
+  setCode: string;
+  setName: string;
 }
 
 export interface IdentifyCardRequest {
@@ -104,6 +110,7 @@ export type InventorySortField = "name" | "color" | "rarity" | "setCode" | "crea
 export type SortDirection = "asc" | "desc";
 
 export interface ListInventoryParams {
+  name?: string;
   colors?: string[];
   rarity?: string;
   setCode?: string;
@@ -219,6 +226,7 @@ export interface DeckDetailDTO {
   entries: DeckCardViewDTO[];
   validation: DeckValidationDTO;
   totalValueUsd: number | null;
+  totalValueEur: number | null;
 }
 
 export interface CreateDeckRequest {

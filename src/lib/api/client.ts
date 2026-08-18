@@ -14,6 +14,7 @@ import type {
   ImportPreconDeckResultDTO,
   InventoryItemDTO,
   InventoryItemViewDTO,
+  InventorySetSummaryDTO,
   InventoryValueDTO,
   ListInventoryParams,
   PreconDeckDetailDTO,
@@ -118,8 +119,12 @@ export class MagicInventoryApiClient {
     return this.request("/inventory", { method: "POST", body: JSON.stringify(input) });
   }
 
-  listInventory(params: ListInventoryParams = {}): Promise<{ items: InventoryItemViewDTO[] }> {
+  listInventory(params: ListInventoryParams = {}): Promise<{ items: InventoryItemViewDTO[]; total: number }> {
     return this.request(`/inventory${buildQueryString(params)}`);
+  }
+
+  listInventorySets(): Promise<{ sets: InventorySetSummaryDTO[] }> {
+    return this.request("/inventory/sets");
   }
 
   updateInventoryItem(id: string, input: UpdateInventoryItemRequest): Promise<{ item: InventoryItemDTO }> {

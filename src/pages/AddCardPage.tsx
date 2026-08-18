@@ -10,9 +10,8 @@ import { PrintingPicker } from "../components/PrintingPicker";
 import { RarityBadge } from "../components/RarityBadge";
 import { SetIcon } from "../components/SetIcon";
 import { apiClient } from "../lib/apiClient";
-import type { CardCondition, IdentifyCandidateDTO, PriceSnapshotDTO, CardDTO } from "../lib/api";
-import { CARD_CONDITIONS } from "../lib/api";
-import { formatUsd } from "../lib/format";
+import type { IdentifyCandidateDTO, PriceSnapshotDTO, CardDTO } from "../lib/api";
+import { formatEur } from "../lib/format";
 
 type InputMode = "text" | "camera";
 
@@ -32,7 +31,6 @@ export function AddCardPage() {
 
   const [quantity, setQuantity] = useState(1);
   const [foil, setFoil] = useState(false);
-  const [condition, setCondition] = useState<CardCondition>("NM");
   const [language, setLanguage] = useState("en");
   const [notes, setNotes] = useState("");
   const [acquiredPriceUsd, setAcquiredPriceUsd] = useState("");
@@ -54,7 +52,6 @@ export function AddCardPage() {
         cardId: chosenCard!.id,
         quantity,
         foil,
-        condition,
         language,
         notes: notes || undefined,
         acquiredPriceUsd: acquiredPriceUsd ? Number(acquiredPriceUsd) : undefined,
@@ -162,7 +159,7 @@ export function AddCardPage() {
                 <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 4 }}>
                   <RarityBadge rarity={candidate.card.rarity} />
                   <ColorPips colors={candidate.card.colors} />
-                  <span className="card-meta">{formatUsd(candidate.latestPrice?.usd)}</span>
+                  <span className="card-meta">{formatEur(candidate.latestPrice?.eur)}</span>
                 </div>
               </div>
               <span className="confidence-badge">{Math.round(candidate.confidence * 100)}% similar</span>
@@ -180,7 +177,7 @@ export function AddCardPage() {
                 <div className="card-name">{chosenCard.name}</div>
                 <div className="card-meta" style={{ display: "flex", alignItems: "center", gap: 5 }}>
                   <SetIcon setCode={chosenCard.setCode} title={chosenCard.setName} />
-                  {chosenCard.setName} ({chosenCard.setCode.toUpperCase()}) · {formatUsd(chosenPrice?.usd)}
+                  {chosenCard.setName} ({chosenCard.setCode.toUpperCase()}) · {formatEur(chosenPrice?.eur)}
                 </div>
               </div>
               <button
@@ -210,21 +207,6 @@ export function AddCardPage() {
                 value={quantity}
                 onChange={(e) => setQuantity(Number(e.target.value))}
               />
-            </div>
-
-            <div className="field">
-              <label htmlFor="condition">Condición</label>
-              <select
-                id="condition"
-                value={condition}
-                onChange={(e) => setCondition(e.target.value as CardCondition)}
-              >
-                {CARD_CONDITIONS.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
             </div>
 
             <div className="field">

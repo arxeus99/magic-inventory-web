@@ -9,7 +9,7 @@ import { OwnershipPrompt } from "../components/OwnershipPrompt";
 import { SetIcon } from "../components/SetIcon";
 import type { DeckCardViewDTO, IdentifyCandidateDTO } from "../lib/api";
 import { apiClient } from "../lib/apiClient";
-import { formatUsd } from "../lib/format";
+import { formatEur } from "../lib/format";
 
 type PendingAction =
   | { type: "addCard"; candidate: IdentifyCandidateDTO }
@@ -110,7 +110,7 @@ export function DeckDetailPage() {
   if (deckQuery.isLoading) return <LoadingState label="Cargando mazo…" />;
   if (deckQuery.isError || !deckQuery.data) return <ErrorState message="No se pudo cargar el mazo." />;
 
-  const { deck, commander, entries, validation, totalValueUsd } = deckQuery.data;
+  const { deck, commander, entries, validation, totalValueEur } = deckQuery.data;
   const isCommander = deck.format === "commander";
 
   return (
@@ -160,7 +160,7 @@ export function DeckDetailPage() {
 
       <p className="card-meta" style={{ margin: "0.4rem 0 1.25rem" }}>
         {entries.reduce((n, e) => n + e.quantity, 0) + (commander ? 1 : 0)} cartas · valor aprox.{" "}
-        {formatUsd(totalValueUsd)}
+        {formatEur(totalValueEur)}
       </p>
 
       {!validation.legal && (
@@ -279,7 +279,7 @@ export function DeckDetailPage() {
                   >
                     {entry.ownedQuantity}
                   </td>
-                  <td data-label="Precio">{formatUsd(entry.latestPrice?.usd)}</td>
+                  <td data-label="Precio">{formatEur(entry.latestPrice?.eur)}</td>
                   <td className="cell-actions">
                     <button
                       type="button"

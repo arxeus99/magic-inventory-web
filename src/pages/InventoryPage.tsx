@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { CardThumb } from "../components/CardThumb";
 import { ColorPips } from "../components/ColorPips";
@@ -7,31 +7,56 @@ import { ErrorState, LoadingState } from "../components/LoadingState";
 import { Modal } from "../components/Modal";
 import { PrintingPicker } from "../components/PrintingPicker";
 import { RarityBadge } from "../components/RarityBadge";
+import { SetFilterDropdown } from "../components/SetFilterDropdown";
 import { SetIcon } from "../components/SetIcon";
 import { apiClient } from "../lib/apiClient";
+import { primaryTypeLabel, TYPE_GROUP_ORDER } from "../lib/cardType";
+import { formatEur } from "../lib/format";
 import type { InventoryItemViewDTO, InventorySortField, ManaColor, SortDirection } from "../lib/api";
 import { MANA_COLORS, RARITIES } from "../lib/api";
-import { formatUsd } from "../lib/format";
+
+const PAGE_SIZE = 50;
+const COLUMN_COUNT = 8;
 
 export function InventoryPage() {
+  const [nameInput, setNameInput] = useState("");
+  const [name, setName] = useState("");
   const [colors, setColors] = useState<ManaColor[]>([]);
   const [rarity, setRarity] = useState("");
   const [setCode, setSetCode] = useState("");
   const [sortBy, setSortBy] = useState<InventorySortField>("createdAt");
   const [sortDir, setSortDir] = useState<SortDirection>("desc");
+  const [page, setPage] = useState(0);
   const [editingItem, setEditingItem] = useState<InventoryItemViewDTO | null>(null);
 
   const queryClient = useQueryClient();
 
+  useEffect(() => {
+    const t = setTimeout(() => setName(nameInput.trim()), 300);
+    return () => clearTimeout(t);
+  }, [nameInput]);
+
+  useEffect(() => {
+    setPage(0);
+  }, [name, colors, rarity, setCode, sortBy, sortDir]);
+
+  const setsQuery = useQuery({
+    queryKey: ["inventory-sets"],
+    queryFn: () => apiClient.listInventorySets(),
+  });
+
   const inventoryQuery = useQuery({
-    queryKey: ["inventory", { colors, rarity, setCode, sortBy, sortDir }],
+    queryKey: ["inventory", { name, colors, rarity, setCode, sortBy, sortDir, page }],
     queryFn: () =>
       apiClient.listInventory({
+        name: name || undefined,
         colors: colors.length ? colors : undefined,
         rarity: rarity || undefined,
         setCode: setCode || undefined,
         sortBy,
         sortDir,
+        limit: PAGE_SIZE,
+        offset: page * PAGE_SIZE,
       }),
   });
 
@@ -49,6 +74,7 @@ export function InventoryPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["inventory"] });
       queryClient.invalidateQueries({ queryKey: ["inventory-value"] });
+      queryClient.invalidateQueries({ queryKey: ["inventory-sets"] });
     },
   });
 
@@ -66,9 +92,36 @@ export function InventoryPage() {
     setColors((prev) => (prev.includes(color) ? prev.filter((c) => c !== color) : [...prev, color]));
   }
 
+  const groups = useMemo(() => {
+    const items = inventoryQuery.data?.items ?? [];
+    const byType = new Map<string, InventoryItemViewDTO[]>();
+    for (const item of items) {
+      const label = primaryTypeLabel(item.card?.typeLine);
+      if (!byType.has(label)) byType.set(label, []);
+      byType.get(label)!.push(item);
+    }
+    return TYPE_GROUP_ORDER.filter((label) => byType.has(label)).map((label) => ({
+      label,
+      items: byType.get(label)!,
+    }));
+  }, [inventoryQuery.data]);
+
+  const total = inventoryQuery.data?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
   return (
     <div>
       <div className="filters-bar">
+        <div className="field">
+          <label htmlFor="name">Buscar por nombre</label>
+          <input
+            id="name"
+            placeholder="p.ej. Krenko"
+            value={nameInput}
+            onChange={(e) => setNameInput(e.target.value)}
+          />
+        </div>
+
         <div className="field">
           <label>Colores</label>
           <div className="color-pips" style={{ gap: 6 }}>
@@ -94,13 +147,8 @@ export function InventoryPage() {
         </div>
 
         <div className="field">
-          <label htmlFor="setCode">Expansión</label>
-          <input
-            id="setCode"
-            placeholder="p.ej. lea"
-            value={setCode}
-            onChange={(e) => setSetCode(e.target.value)}
-          />
+          <label>Expansión</label>
+          <SetFilterDropdown sets={setsQuery.data?.sets ?? []} value={setCode} onChange={setSetCode} />
         </div>
 
         <div className="field">
@@ -128,7 +176,13 @@ export function InventoryPage() {
 
       {inventoryQuery.data && inventoryQuery.data.items.length === 0 && (
         <p className="state-message">
-          Todavía no hay cartas en el inventario. <Link to="/add">Añade la primera</Link>.
+          {name || colors.length || rarity || setCode
+            ? "No hay cartas que coincidan con estos filtros."
+            : (
+              <>
+                Todavía no hay cartas en el inventario. <Link to="/add">Añade la primera</Link>.
+              </>
+            )}
         </p>
       )}
 
@@ -142,85 +196,115 @@ export function InventoryPage() {
                 <th>Rareza</th>
                 <th>Color</th>
                 <th>Cantidad</th>
-                <th>Foil</th>
-                <th>Condición</th>
                 <th>Precio unit.</th>
                 <th>Subtotal</th>
                 <th></th>
               </tr>
             </thead>
-            <tbody>
-              {inventoryQuery.data.items.map((view) => {
-                const unitPrice = view.foil ? view.latestPrice?.usdFoil : view.latestPrice?.usd;
-                const subtotal = unitPrice !== null && unitPrice !== undefined ? unitPrice * view.quantity : null;
-                return (
-                  <tr key={view.id}>
-                    <td className="cell-primary">
-                      <Link to={`/cards/${view.cardId}`} className="card-row" style={{ textDecoration: "none", color: "inherit" }}>
+            {groups.map((group) => (
+              <tbody key={group.label}>
+                <tr className="type-group-header">
+                  <td colSpan={COLUMN_COUNT}>
+                    {group.label} · {group.items.length}
+                  </td>
+                </tr>
+                {group.items.map((view) => {
+                  const unitPrice = view.foil ? view.latestPrice?.eurFoil : view.latestPrice?.eur;
+                  const subtotal = unitPrice !== null && unitPrice !== undefined ? unitPrice * view.quantity : null;
+                  return (
+                    <tr key={view.id}>
+                      <td className="cell-primary">
+                        <Link
+                          to={`/cards/${view.cardId}`}
+                          className="card-row"
+                          style={{ textDecoration: "none", color: "inherit" }}
+                        >
+                          {view.card && (
+                            <CardThumb
+                              src={view.card.images.small}
+                              previewSrc={view.card.images.normal}
+                              alt={view.card.name}
+                              foil={view.foil}
+                            />
+                          )}
+                          <div>
+                            <div className="card-name">{view.card?.name ?? "—"}</div>
+                          </div>
+                        </Link>
+                      </td>
+                      <td className="card-meta" data-label="Expansión">
                         {view.card && (
-                          <CardThumb src={view.card.images.small} previewSrc={view.card.images.normal} alt={view.card.name} />
+                          <>
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                              <SetIcon setCode={view.card.setCode} title={view.card.setName} />
+                              {view.card.setCode.toUpperCase()}
+                            </span>{" "}
+                            <button type="button" className="edition-link" onClick={() => setEditingItem(view)}>
+                              editar
+                            </button>
+                          </>
                         )}
-                        <div>
-                          <div className="card-name">{view.card?.name ?? "—"}</div>
-                          <div className="card-meta">{view.card?.typeLine}</div>
-                        </div>
-                      </Link>
-                    </td>
-                    <td className="card-meta" data-label="Expansión">
-                      {view.card && (
-                        <>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                            <SetIcon setCode={view.card.setCode} title={view.card.setName} />
-                            {view.card.setCode.toUpperCase()}
-                          </span>{" "}
-                          <button type="button" className="edition-link" onClick={() => setEditingItem(view)}>
-                            editar
+                      </td>
+                      <td data-label="Rareza">{view.card && <RarityBadge rarity={view.card.rarity} />}</td>
+                      <td data-label="Color">{view.card && <ColorPips colors={view.card.colors} />}</td>
+                      <td data-label="Cantidad">
+                        <div className="qty-controls">
+                          <button
+                            type="button"
+                            disabled={view.quantity <= 1}
+                            onClick={() => updateMutation.mutate({ id: view.id, quantity: view.quantity - 1 })}
+                          >
+                            −
                           </button>
-                        </>
-                      )}
-                    </td>
-                    <td data-label="Rareza">{view.card && <RarityBadge rarity={view.card.rarity} />}</td>
-                    <td data-label="Color">{view.card && <ColorPips colors={view.card.colors} />}</td>
-                    <td data-label="Cantidad">
-                      <div className="qty-controls">
+                          {view.quantity}
+                          <button
+                            type="button"
+                            onClick={() => updateMutation.mutate({ id: view.id, quantity: view.quantity + 1 })}
+                          >
+                            +
+                          </button>
+                        </div>
+                      </td>
+                      <td data-label="Precio unit.">{formatEur(unitPrice)}</td>
+                      <td data-label="Subtotal">{formatEur(subtotal)}</td>
+                      <td className="cell-actions">
                         <button
                           type="button"
-                          disabled={view.quantity <= 1}
-                          onClick={() => updateMutation.mutate({ id: view.id, quantity: view.quantity - 1 })}
+                          className="btn btn-danger"
+                          onClick={() => {
+                            if (confirm(`¿Eliminar ${view.card?.name ?? "esta carta"} del inventario?`)) {
+                              removeMutation.mutate(view.id);
+                            }
+                          }}
                         >
-                          −
+                          Eliminar
                         </button>
-                        {view.quantity}
-                        <button
-                          type="button"
-                          onClick={() => updateMutation.mutate({ id: view.id, quantity: view.quantity + 1 })}
-                        >
-                          +
-                        </button>
-                      </div>
-                    </td>
-                    <td data-label="Foil">{view.foil ? "✨" : "—"}</td>
-                    <td data-label="Condición">{view.condition}</td>
-                    <td data-label="Precio unit.">{formatUsd(unitPrice)}</td>
-                    <td data-label="Subtotal">{formatUsd(subtotal)}</td>
-                    <td className="cell-actions">
-                      <button
-                        type="button"
-                        className="btn btn-danger"
-                        onClick={() => {
-                          if (confirm(`¿Eliminar ${view.card?.name ?? "esta carta"} del inventario?`)) {
-                            removeMutation.mutate(view.id);
-                          }
-                        }}
-                      >
-                        Eliminar
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            ))}
           </table>
+        </div>
+      )}
+
+      {total > PAGE_SIZE && (
+        <div className="pagination-bar">
+          <button type="button" className="btn btn-secondary" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
+            ← Anterior
+          </button>
+          <span>
+            Página {page + 1} de {totalPages} · {total} cartas
+          </span>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={page + 1 >= totalPages}
+            onClick={() => setPage((p) => p + 1)}
+          >
+            Siguiente →
+          </button>
         </div>
       )}
 

@@ -285,7 +285,103 @@ textarea {
   border-color: var(--accent);
 }
 
+/* ---------- Selector de expansión con icono ---------- */
+
+.set-filter {
+  position: relative;
+}
+
+.set-filter__trigger {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  min-width: 170px;
+  padding: 0.5rem 0.7rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.set-filter__trigger span:nth-child(2) {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.set-filter__chevron {
+  color: var(--text-faint);
+  font-size: 0.7rem;
+}
+
+.set-filter__menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  width: max(100%, 260px);
+  max-height: 320px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  padding: 0.35rem;
+}
+
+.set-filter__option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.set-filter__option:hover {
+  background: var(--surface-alt);
+}
+
+.set-filter__option.selected {
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  font-weight: 600;
+}
+
+/* ---------- Paginación ---------- */
+
+.pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  margin-top: 1.25rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
 /* ---------- Tables ---------- */
+
+.type-group-header td {
+  background: var(--surface-alt);
+  color: var(--text-faint);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0.5rem 0.9rem !important;
+}
 
 .inventory-table {
   width: 100%;
@@ -322,7 +418,12 @@ textarea {
 }
 
 .inventory-table td.cell-actions {
-  display: flex;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.actions-group {
+  display: inline-flex;
   gap: 0.4rem;
 }
 
@@ -383,6 +484,16 @@ textarea {
     justify-content: flex-end;
     padding-top: 0.5rem;
   }
+
+  .type-group-header {
+    background: none;
+    box-shadow: none;
+  }
+
+  .type-group-header td {
+    display: block;
+    padding: 0 0 0.4rem 0.2rem !important;
+  }
 }
 
 /* ---------- Card display ---------- */
@@ -403,6 +514,30 @@ textarea {
   flex-shrink: 0;
   cursor: pointer;
   box-shadow: var(--shadow-sm);
+}
+
+.card-thumb-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  line-height: 0;
+}
+
+.card-thumb-foil-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.62rem;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ffd76a, #ff9ecf, #7ad0ff);
+  color: #3a2a00;
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
 }
 
 .card-hover-preview {

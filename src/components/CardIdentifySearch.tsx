@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import type { IdentifyCandidateDTO } from "../lib/api";
 import { apiClient } from "../lib/apiClient";
-import { formatUsd } from "../lib/format";
+import { formatEur } from "../lib/format";
 import { CardThumb } from "./CardThumb";
 import { ColorPips } from "./ColorPips";
 import { ErrorState } from "./LoadingState";
@@ -78,7 +78,7 @@ export function CardIdentifySearch({
                 <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 4 }}>
                   <RarityBadge rarity={candidate.card.rarity} />
                   <ColorPips colors={candidate.card.colors} />
-                  <span className="card-meta">{formatUsd(candidate.latestPrice?.usd)}</span>
+                  <span className="card-meta">{formatEur(candidate.latestPrice?.eur)}</span>
                 </div>
               </div>
             </button>

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "../lib/apiClient";
 import type { PrintingDTO } from "../lib/api";
-import { formatUsd } from "../lib/format";
+import { formatEur } from "../lib/format";
 import { CardThumb } from "./CardThumb";
 import { ErrorState, LoadingState } from "./LoadingState";
 import { RarityBadge } from "./RarityBadge";
@@ -53,7 +53,7 @@ export function PrintingPicker({
             </div>
             <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 4 }}>
               <RarityBadge rarity={printing.card.rarity} />
-              <span className="card-meta">{formatUsd(printing.latestPrice?.usd)}</span>
+              <span className="card-meta">{formatEur(printing.latestPrice?.eur)}</span>
             </div>
           </div>
           {printing.card.id === currentCardId && <span className="confidence-badge">Actual</span>}
