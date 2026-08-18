@@ -20,6 +20,8 @@ export function Layout() {
             Inventario
           </NavLink>
           <NavLink to="/add">Agregar carta</NavLink>
+          <NavLink to="/decks">Mazos</NavLink>
+          <NavLink to="/wishlist">Buscados</NavLink>
           {valueQuery.data && (
             <span className="value-pill">
               Valor total: <strong>{formatUsd(valueQuery.data.totalUsd)}</strong>

@@ -1,0 +1,299 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { CardIdentifySearch } from "../components/CardIdentifySearch";
+import { ColorPips } from "../components/ColorPips";
+import { ErrorState, LoadingState } from "../components/LoadingState";
+import { OwnershipPrompt } from "../components/OwnershipPrompt";
+import { SetIcon } from "../components/SetIcon";
+import type { DeckCardViewDTO, IdentifyCandidateDTO } from "../lib/api";
+import { apiClient } from "../lib/apiClient";
+import { formatUsd } from "../lib/format";
+
+type PendingAction =
+  | { type: "addCard"; candidate: IdentifyCandidateDTO }
+  | { type: "setCommander"; candidate: IdentifyCandidateDTO };
+
+export function DeckDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const deckId = id!;
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const [nameDraft, setNameDraft] = useState("");
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+  const [resolving, setResolving] = useState(false);
+
+  const deckQuery = useQuery({
+    queryKey: ["deck", deckId],
+    queryFn: () => apiClient.getDeck(deckId),
+  });
+
+  useEffect(() => {
+    if (deckQuery.data) setNameDraft(deckQuery.data.deck.name);
+  }, [deckQuery.data]);
+
+  function invalidateDeck() {
+    queryClient.invalidateQueries({ queryKey: ["deck", deckId] });
+    queryClient.invalidateQueries({ queryKey: ["decks"] });
+  }
+
+  const renameMutation = useMutation({
+    mutationFn: (name: string) => apiClient.updateDeck(deckId, { name }),
+    onSuccess: invalidateDeck,
+  });
+
+  const setCommanderMutation = useMutation({
+    mutationFn: (cardId: string | null) => apiClient.updateDeck(deckId, { commanderCardId: cardId }),
+    onSuccess: invalidateDeck,
+  });
+
+  const addCardMutation = useMutation({
+    mutationFn: (cardId: string) => apiClient.addCardToDeck(deckId, { cardId, quantity: 1 }),
+    onSuccess: invalidateDeck,
+  });
+
+  const setQuantityMutation = useMutation({
+    mutationFn: ({ cardId, quantity }: { cardId: string; quantity: number }) =>
+      apiClient.setDeckCardQuantity(deckId, cardId, quantity),
+    onSuccess: invalidateDeck,
+  });
+
+  const removeCardMutation = useMutation({
+    mutationFn: (cardId: string) => apiClient.removeCardFromDeck(deckId, cardId),
+    onSuccess: invalidateDeck,
+  });
+
+  const deleteDeckMutation = useMutation({
+    mutationFn: () => apiClient.deleteDeck(deckId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["decks"] });
+      navigate("/decks");
+    },
+  });
+
+  async function handleCandidateSelected(type: PendingAction["type"], candidate: IdentifyCandidateDTO) {
+    const ownership = await apiClient.getCardOwnership(candidate.card.oracleId);
+    if (ownership.ownedQuantity > 0) {
+      performAction(type, candidate.card.id);
+    } else {
+      setPendingAction({ type, candidate });
+    }
+  }
+
+  function performAction(type: PendingAction["type"], cardId: string) {
+    if (type === "addCard") addCardMutation.mutate(cardId);
+    else setCommanderMutation.mutate(cardId);
+  }
+
+  async function resolvePendingAction(resolution: "collection" | "wishlist") {
+    if (!pendingAction) return;
+    setResolving(true);
+    try {
+      const cardId = pendingAction.candidate.card.id;
+      if (resolution === "collection") {
+        await apiClient.addInventoryItem({ cardId, quantity: 1 });
+        queryClient.invalidateQueries({ queryKey: ["inventory"] });
+        queryClient.invalidateQueries({ queryKey: ["inventory-value"] });
+      } else {
+        await apiClient.addWishlistItem({ cardId, quantity: 1 });
+        queryClient.invalidateQueries({ queryKey: ["wishlist"] });
+      }
+      performAction(pendingAction.type, cardId);
+    } finally {
+      setPendingAction(null);
+      setResolving(false);
+    }
+  }
+
+  if (deckQuery.isLoading) return <LoadingState label="Cargando mazo…" />;
+  if (deckQuery.isError || !deckQuery.data) return <ErrorState message="No se pudo cargar el mazo." />;
+
+  const { deck, commander, entries, validation, totalValueUsd } = deckQuery.data;
+  const isCommander = deck.format === "commander";
+
+  return (
+    <div>
+      <p>
+        <Link to="/decks">← Volver a mazos</Link>
+      </p>
+
+      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        <input
+          value={nameDraft}
+          onChange={(e) => setNameDraft(e.target.value)}
+          onBlur={() => {
+            if (nameDraft.trim() && nameDraft !== deck.name) renameMutation.mutate(nameDraft.trim());
+          }}
+          style={{ fontSize: "1.5rem", fontWeight: 700, border: "none", background: "transparent", padding: 0 }}
+        />
+        <span className="rarity-badge">{isCommander ? "Commander" : "Standard"}</span>
+        {validation.legal ? (
+          <span className="rarity-badge" style={{ background: "#dff3e6", color: "var(--success)" }}>
+            Legal
+          </span>
+        ) : (
+          <span className="rarity-badge" style={{ background: "var(--danger-bg)", color: "var(--danger)" }}>
+            No legal
+          </span>
+        )}
+        <button
+          type="button"
+          className="btn btn-danger"
+          style={{ marginLeft: "auto" }}
+          onClick={() => {
+            if (confirm(`¿Eliminar el mazo "${deck.name}"?`)) deleteDeckMutation.mutate();
+          }}
+        >
+          Eliminar mazo
+        </button>
+      </div>
+
+      <p className="card-meta" style={{ margin: "0.4rem 0 1.25rem" }}>
+        {entries.reduce((n, e) => n + e.quantity, 0) + (commander ? 1 : 0)} cartas · valor aprox.{" "}
+        {formatUsd(totalValueUsd)}
+      </p>
+
+      {!validation.legal && (
+        <div className="card-surface" style={{ padding: "0.9rem", marginBottom: "1.25rem", borderColor: "var(--danger)" }}>
+          <strong style={{ color: "var(--danger)" }}>Este mazo no es legal:</strong>
+          <ul style={{ margin: "0.4rem 0 0", paddingLeft: "1.2rem" }}>
+            {validation.violations.map((v, i) => (
+              <li key={i} className="card-meta" style={{ color: "var(--danger)" }}>
+                {v.message}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {isCommander && (
+        <div style={{ marginBottom: "1.5rem" }}>
+          <h2 style={{ fontSize: "1rem", marginBottom: 8 }}>Comandante</h2>
+          {commander?.card ? (
+            <div className="card-surface" style={{ padding: "0.75rem" }}>
+              <div className="candidate-card" style={{ border: "none", cursor: "default", padding: 0 }}>
+                {commander.card.images.small && (
+                  <img className="card-thumb" src={commander.card.images.small} alt={commander.card.name} />
+                )}
+                <div>
+                  <div className="card-name">{commander.card.name}</div>
+                  <div className="card-meta" style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                    <SetIcon setCode={commander.card.setCode} title={commander.card.setName} />
+                    {commander.card.setName} · <ColorPips colors={commander.card.colorIdentity} />
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="edition-link"
+                  style={{ marginLeft: "auto" }}
+                  onClick={() => setCommanderMutation.mutate(null)}
+                >
+                  quitar
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <p className="state-message">Todavía no has elegido comandante.</p>
+              <CardIdentifySearch
+                placeholder="Nombre del comandante"
+                onSelect={(candidate) => handleCandidateSelected("setCommander", candidate)}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      <h2 style={{ fontSize: "1rem", marginBottom: 8 }}>Cartas del mazo</h2>
+
+      {entries.length === 0 && <p className="state-message">Todavía no hay cartas en este mazo.</p>}
+
+      {entries.length > 0 && (
+        <div className="card-surface" style={{ marginBottom: "1.25rem" }}>
+          <table className="inventory-table">
+            <thead>
+              <tr>
+                <th>Carta</th>
+                <th>Color</th>
+                <th>Cantidad</th>
+                <th>Tienes</th>
+                <th>Precio</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {entries.map((entry: DeckCardViewDTO) => (
+                <tr key={entry.cardId}>
+                  <td>
+                    <div className="card-row">
+                      {entry.card?.images.small && (
+                        <img className="card-thumb" src={entry.card.images.small} alt={entry.card.name} />
+                      )}
+                      <div>
+                        <div className="card-name">{entry.card?.name ?? "—"}</div>
+                        <div className="card-meta" style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                          {entry.card && <SetIcon setCode={entry.card.setCode} title={entry.card.setName} />}
+                          {entry.card?.setCode.toUpperCase()}
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                  <td>{entry.card && <ColorPips colors={entry.card.colorIdentity} />}</td>
+                  <td>
+                    <div className="qty-controls">
+                      <button
+                        type="button"
+                        disabled={entry.quantity <= 1}
+                        onClick={() =>
+                          setQuantityMutation.mutate({ cardId: entry.cardId, quantity: entry.quantity - 1 })
+                        }
+                      >
+                        −
+                      </button>
+                      {entry.quantity}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setQuantityMutation.mutate({ cardId: entry.cardId, quantity: entry.quantity + 1 })
+                        }
+                      >
+                        +
+                      </button>
+                    </div>
+                  </td>
+                  <td className={entry.ownedQuantity < entry.quantity ? "state-message--error" : "card-meta"}>
+                    {entry.ownedQuantity}
+                  </td>
+                  <td>{formatUsd(entry.latestPrice?.usd)}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn btn-danger"
+                      onClick={() => removeCardMutation.mutate(entry.cardId)}
+                    >
+                      Quitar
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <h2 style={{ fontSize: "1rem", marginBottom: 8 }}>Añadir carta</h2>
+      <CardIdentifySearch onSelect={(candidate) => handleCandidateSelected("addCard", candidate)} />
+
+      {pendingAction && (
+        <OwnershipPrompt
+          card={pendingAction.candidate.card}
+          busy={resolving}
+          onAddToCollection={() => resolvePendingAction("collection")}
+          onAddToWishlist={() => resolvePendingAction("wishlist")}
+          onClose={() => setPendingAction(null)}
+        />
+      )}
+    </div>
+  );
+}

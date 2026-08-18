@@ -19,6 +19,9 @@ export interface CardImagesDTO {
   artCrop?: string;
 }
 
+export type LegalityStatus = "legal" | "not_legal" | "banned" | "restricted";
+export type Legalities = Record<string, LegalityStatus>;
+
 export interface CardDTO {
   id: string;
   oracleId: string;
@@ -36,6 +39,7 @@ export interface CardDTO {
   images: CardImagesDTO;
   lang: string;
   releasedAt: string | null;
+  legalities: Legalities;
 }
 
 export interface PriceSnapshotDTO {
@@ -125,4 +129,109 @@ export interface UpdateInventoryItemRequest {
   quantity?: number;
   condition?: CardCondition;
   notes?: string | null;
+}
+
+// --- Wishlist ("buscados") ---
+
+export interface WishlistItemDTO {
+  id: string;
+  cardId: string;
+  quantity: number;
+  foil: boolean;
+  notes: string | null;
+}
+
+export interface WishlistItemViewDTO extends WishlistItemDTO {
+  card: CardDTO | null;
+  latestPrice: PriceSnapshotDTO | null;
+}
+
+export interface AddWishlistItemRequest {
+  cardId: string;
+  quantity?: number;
+  foil?: boolean;
+  notes?: string;
+}
+
+export interface UpdateWishlistItemRequest {
+  quantity?: number;
+  notes?: string | null;
+}
+
+export interface CardOwnershipDTO {
+  ownedQuantity: number;
+  wishlistQuantity: number;
+}
+
+// --- Mazos ---
+
+export const DECK_FORMATS = ["standard", "commander"] as const;
+export type DeckFormat = (typeof DECK_FORMATS)[number];
+
+export interface DeckDTO {
+  id: string;
+  name: string;
+  format: DeckFormat;
+  commanderCardId: string | null;
+}
+
+export interface DeckSummaryDTO {
+  id: string;
+  name: string;
+  format: DeckFormat;
+  cardCount: number;
+  hasCommander: boolean;
+}
+
+export type DeckViolationCode =
+  | "DECK_SIZE"
+  | "TOO_MANY_COPIES"
+  | "MISSING_COMMANDER"
+  | "INVALID_COMMANDER"
+  | "COMMANDER_BANNED"
+  | "COLOR_IDENTITY"
+  | "CARD_BANNED"
+  | "CARD_NOT_LEGAL"
+  | "UNKNOWN_CARD";
+
+export interface DeckViolationDTO {
+  code: DeckViolationCode;
+  message: string;
+  cardId?: string;
+}
+
+export interface DeckValidationDTO {
+  legal: boolean;
+  violations: DeckViolationDTO[];
+}
+
+export interface DeckCardViewDTO {
+  cardId: string;
+  quantity: number;
+  card: CardDTO | null;
+  latestPrice: PriceSnapshotDTO | null;
+  ownedQuantity: number;
+}
+
+export interface DeckDetailDTO {
+  deck: DeckDTO;
+  commander: DeckCardViewDTO | null;
+  entries: DeckCardViewDTO[];
+  validation: DeckValidationDTO;
+  totalValueUsd: number | null;
+}
+
+export interface CreateDeckRequest {
+  name: string;
+  format: DeckFormat;
+}
+
+export interface UpdateDeckRequest {
+  name?: string;
+  commanderCardId?: string | null;
+}
+
+export interface AddCardToDeckRequest {
+  cardId: string;
+  quantity?: number;
 }

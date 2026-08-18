@@ -1,6 +1,13 @@
 import type {
+  AddCardToDeckRequest,
   AddInventoryItemRequest,
+  AddWishlistItemRequest,
   CardDTO,
+  CardOwnershipDTO,
+  CreateDeckRequest,
+  DeckDTO,
+  DeckDetailDTO,
+  DeckSummaryDTO,
   IdentifyCandidateDTO,
   IdentifyCardRequest,
   InventoryItemDTO,
@@ -10,7 +17,11 @@ import type {
   PriceSnapshotDTO,
   PrintingDTO,
   SearchCardsParams,
+  UpdateDeckRequest,
   UpdateInventoryItemRequest,
+  UpdateWishlistItemRequest,
+  WishlistItemDTO,
+  WishlistItemViewDTO,
 } from "./types";
 
 export class ApiError extends Error {
@@ -117,5 +128,68 @@ export class MagicInventoryApiClient {
 
   getInventoryValue(): Promise<InventoryValueDTO> {
     return this.request("/inventory/value");
+  }
+
+  getCardOwnership(oracleId: string): Promise<CardOwnershipDTO> {
+    return this.request(`/cards/oracle/${oracleId}/ownership`);
+  }
+
+  // --- Wishlist ---
+
+  addWishlistItem(input: AddWishlistItemRequest): Promise<{ item: WishlistItemDTO }> {
+    return this.request("/wishlist", { method: "POST", body: JSON.stringify(input) });
+  }
+
+  listWishlist(): Promise<{ items: WishlistItemViewDTO[] }> {
+    return this.request("/wishlist");
+  }
+
+  updateWishlistItem(id: string, input: UpdateWishlistItemRequest): Promise<{ item: WishlistItemDTO }> {
+    return this.request(`/wishlist/${id}`, { method: "PATCH", body: JSON.stringify(input) });
+  }
+
+  removeWishlistItem(id: string): Promise<void> {
+    return this.request(`/wishlist/${id}`, { method: "DELETE" });
+  }
+
+  moveWishlistItemToInventory(id: string): Promise<{ item: InventoryItemDTO }> {
+    return this.request(`/wishlist/${id}/move-to-collection`, { method: "POST" });
+  }
+
+  // --- Mazos ---
+
+  createDeck(input: CreateDeckRequest): Promise<{ deck: DeckDTO }> {
+    return this.request("/decks", { method: "POST", body: JSON.stringify(input) });
+  }
+
+  listDecks(): Promise<{ decks: DeckSummaryDTO[] }> {
+    return this.request("/decks");
+  }
+
+  getDeck(id: string): Promise<DeckDetailDTO> {
+    return this.request(`/decks/${id}`);
+  }
+
+  updateDeck(id: string, input: UpdateDeckRequest): Promise<{ deck: DeckDTO }> {
+    return this.request(`/decks/${id}`, { method: "PATCH", body: JSON.stringify(input) });
+  }
+
+  deleteDeck(id: string): Promise<void> {
+    return this.request(`/decks/${id}`, { method: "DELETE" });
+  }
+
+  addCardToDeck(deckId: string, input: AddCardToDeckRequest): Promise<DeckDetailDTO> {
+    return this.request(`/decks/${deckId}/cards`, { method: "POST", body: JSON.stringify(input) });
+  }
+
+  setDeckCardQuantity(deckId: string, cardId: string, quantity: number): Promise<DeckDetailDTO> {
+    return this.request(`/decks/${deckId}/cards/${cardId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ quantity }),
+    });
+  }
+
+  removeCardFromDeck(deckId: string, cardId: string): Promise<DeckDetailDTO> {
+    return this.request(`/decks/${deckId}/cards/${cardId}`, { method: "DELETE" });
   }
 }

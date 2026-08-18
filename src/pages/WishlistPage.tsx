@@ -1,0 +1,133 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CardIdentifySearch } from "../components/CardIdentifySearch";
+import { ColorPips } from "../components/ColorPips";
+import { ErrorState, LoadingState } from "../components/LoadingState";
+import { RarityBadge } from "../components/RarityBadge";
+import { SetIcon } from "../components/SetIcon";
+import type { IdentifyCandidateDTO } from "../lib/api";
+import { apiClient } from "../lib/apiClient";
+import { formatUsd } from "../lib/format";
+
+export function WishlistPage() {
+  const queryClient = useQueryClient();
+
+  const wishlistQuery = useQuery({ queryKey: ["wishlist"], queryFn: () => apiClient.listWishlist() });
+
+  function invalidate() {
+    queryClient.invalidateQueries({ queryKey: ["wishlist"] });
+  }
+
+  const addMutation = useMutation({
+    mutationFn: (candidate: IdentifyCandidateDTO) => apiClient.addWishlistItem({ cardId: candidate.card.id }),
+    onSuccess: invalidate,
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ id, quantity }: { id: string; quantity: number }) =>
+      apiClient.updateWishlistItem(id, { quantity }),
+    onSuccess: invalidate,
+  });
+
+  const removeMutation = useMutation({
+    mutationFn: (id: string) => apiClient.removeWishlistItem(id),
+    onSuccess: invalidate,
+  });
+
+  const moveMutation = useMutation({
+    mutationFn: (id: string) => apiClient.moveWishlistItemToInventory(id),
+    onSuccess: () => {
+      invalidate();
+      queryClient.invalidateQueries({ queryKey: ["inventory"] });
+      queryClient.invalidateQueries({ queryKey: ["inventory-value"] });
+    },
+  });
+
+  return (
+    <div>
+      <h1>Buscados</h1>
+      <p className="card-meta">Cartas que quieres tener pero todavía no están en tu colección.</p>
+
+      <CardIdentifySearch placeholder="Añadir carta a buscados" onSelect={(c) => addMutation.mutate(c)} />
+      {addMutation.isError && <ErrorState message="No se pudo añadir la carta a buscados." />}
+
+      {wishlistQuery.isLoading && <LoadingState label="Cargando…" />}
+      {wishlistQuery.isError && <ErrorState message="No se pudo cargar la lista de buscados." />}
+
+      {wishlistQuery.data && wishlistQuery.data.items.length === 0 && (
+        <p className="state-message">Todavía no hay ninguna carta en la lista de buscados.</p>
+      )}
+
+      {wishlistQuery.data && wishlistQuery.data.items.length > 0 && (
+        <div className="card-surface" style={{ marginTop: "1.25rem" }}>
+          <table className="inventory-table">
+            <thead>
+              <tr>
+                <th>Carta</th>
+                <th>Expansión</th>
+                <th>Rareza</th>
+                <th>Color</th>
+                <th>Cantidad</th>
+                <th>Precio</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {wishlistQuery.data.items.map((view) => (
+                <tr key={view.id}>
+                  <td>
+                    <div className="card-row">
+                      {view.card?.images.small && (
+                        <img className="card-thumb" src={view.card.images.small} alt={view.card.name} />
+                      )}
+                      <div>
+                        <div className="card-name">{view.card?.name ?? "—"}</div>
+                        <div className="card-meta">{view.card?.typeLine}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="card-meta">
+                    {view.card && (
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                        <SetIcon setCode={view.card.setCode} title={view.card.setName} />
+                        {view.card.setCode.toUpperCase()}
+                      </span>
+                    )}
+                  </td>
+                  <td>{view.card && <RarityBadge rarity={view.card.rarity} />}</td>
+                  <td>{view.card && <ColorPips colors={view.card.colors} />}</td>
+                  <td>
+                    <div className="qty-controls">
+                      <button
+                        type="button"
+                        disabled={view.quantity <= 1}
+                        onClick={() => updateMutation.mutate({ id: view.id, quantity: view.quantity - 1 })}
+                      >
+                        −
+                      </button>
+                      {view.quantity}
+                      <button
+                        type="button"
+                        onClick={() => updateMutation.mutate({ id: view.id, quantity: view.quantity + 1 })}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </td>
+                  <td>{formatUsd(view.latestPrice?.usd)}</td>
+                  <td style={{ display: "flex", gap: 6 }}>
+                    <button type="button" className="btn btn-secondary" onClick={() => moveMutation.mutate(view.id)}>
+                      Ya la tengo
+                    </button>
+                    <button type="button" className="btn btn-danger" onClick={() => removeMutation.mutate(view.id)}>
+                      Quitar
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
