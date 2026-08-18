@@ -126,11 +126,19 @@ export function DeckDetailPage() {
           onBlur={() => {
             if (nameDraft.trim() && nameDraft !== deck.name) renameMutation.mutate(nameDraft.trim());
           }}
-          style={{ fontSize: "1.5rem", fontWeight: 700, border: "none", background: "transparent", padding: 0 }}
+          style={{
+            fontSize: "1.5rem",
+            fontWeight: 700,
+            border: "none",
+            background: "transparent",
+            padding: 0,
+            flex: "1 1 200px",
+            minWidth: 0,
+          }}
         />
         <span className="rarity-badge">{isCommander ? "Commander" : "Standard"}</span>
         {validation.legal ? (
-          <span className="rarity-badge" style={{ background: "#dff3e6", color: "var(--success)" }}>
+          <span className="rarity-badge" style={{ background: "var(--success-bg)", color: "var(--success)" }}>
             Legal
           </span>
         ) : (
@@ -228,7 +236,7 @@ export function DeckDetailPage() {
             <tbody>
               {entries.map((entry: DeckCardViewDTO) => (
                 <tr key={entry.cardId}>
-                  <td>
+                  <td className="cell-primary">
                     <div className="card-row">
                       {entry.card && (
                         <CardThumb src={entry.card.images.small} previewSrc={entry.card.images.normal} alt={entry.card.name} />
@@ -242,8 +250,8 @@ export function DeckDetailPage() {
                       </div>
                     </div>
                   </td>
-                  <td>{entry.card && <ColorPips colors={entry.card.colorIdentity} />}</td>
-                  <td>
+                  <td data-label="Color">{entry.card && <ColorPips colors={entry.card.colorIdentity} />}</td>
+                  <td data-label="Cantidad">
                     <div className="qty-controls">
                       <button
                         type="button"
@@ -265,11 +273,14 @@ export function DeckDetailPage() {
                       </button>
                     </div>
                   </td>
-                  <td className={entry.ownedQuantity < entry.quantity ? "state-message--error" : "card-meta"}>
+                  <td
+                    data-label="Tienes"
+                    className={entry.ownedQuantity < entry.quantity ? "state-message--error" : "card-meta"}
+                  >
                     {entry.ownedQuantity}
                   </td>
-                  <td>{formatUsd(entry.latestPrice?.usd)}</td>
-                  <td>
+                  <td data-label="Precio">{formatUsd(entry.latestPrice?.usd)}</td>
+                  <td className="cell-actions">
                     <button
                       type="button"
                       className="btn btn-danger"

@@ -28,6 +28,12 @@ export function CardThumb({
   if (!src) return null;
 
   function handleEnter() {
+    // En pantallas táctiles no hay "hover" real — algunos navegadores simulan un
+    // primer toque como mouseenter, y sin mouseleave real el preview se quedaría
+    // pegado en pantalla. Lo desactivamos ahí; en móvil ya se puede tocar la carta
+    // para ir al detalle, que muestra la imagen grande igual.
+    if (!window.matchMedia("(hover: hover)").matches) return;
+
     const rect = imgRef.current?.getBoundingClientRect();
     if (!rect) return;
 

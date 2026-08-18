@@ -75,7 +75,7 @@ export function WishlistPage() {
             <tbody>
               {wishlistQuery.data.items.map((view) => (
                 <tr key={view.id}>
-                  <td>
+                  <td className="cell-primary">
                     <div className="card-row">
                       {view.card && (
                         <CardThumb src={view.card.images.small} previewSrc={view.card.images.normal} alt={view.card.name} />
@@ -86,7 +86,7 @@ export function WishlistPage() {
                       </div>
                     </div>
                   </td>
-                  <td className="card-meta">
+                  <td className="card-meta" data-label="Expansión">
                     {view.card && (
                       <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
                         <SetIcon setCode={view.card.setCode} title={view.card.setName} />
@@ -94,9 +94,9 @@ export function WishlistPage() {
                       </span>
                     )}
                   </td>
-                  <td>{view.card && <RarityBadge rarity={view.card.rarity} />}</td>
-                  <td>{view.card && <ColorPips colors={view.card.colors} />}</td>
-                  <td>
+                  <td data-label="Rareza">{view.card && <RarityBadge rarity={view.card.rarity} />}</td>
+                  <td data-label="Color">{view.card && <ColorPips colors={view.card.colors} />}</td>
+                  <td data-label="Cantidad">
                     <div className="qty-controls">
                       <button
                         type="button"
@@ -114,8 +114,8 @@ export function WishlistPage() {
                       </button>
                     </div>
                   </td>
-                  <td>{formatUsd(view.latestPrice?.usd)}</td>
-                  <td style={{ display: "flex", gap: 6 }}>
+                  <td data-label="Precio">{formatUsd(view.latestPrice?.usd)}</td>
+                  <td className="cell-actions" style={{ gap: 6 }}>
                     <button type="button" className="btn btn-secondary" onClick={() => moveMutation.mutate(view.id)}>
                       Ya la tengo
                     </button>

@@ -155,7 +155,7 @@ export function InventoryPage() {
                 const subtotal = unitPrice !== null && unitPrice !== undefined ? unitPrice * view.quantity : null;
                 return (
                   <tr key={view.id}>
-                    <td>
+                    <td className="cell-primary">
                       <Link to={`/cards/${view.cardId}`} className="card-row" style={{ textDecoration: "none", color: "inherit" }}>
                         {view.card && (
                           <CardThumb src={view.card.images.small} previewSrc={view.card.images.normal} alt={view.card.name} />
@@ -166,7 +166,7 @@ export function InventoryPage() {
                         </div>
                       </Link>
                     </td>
-                    <td className="card-meta">
+                    <td className="card-meta" data-label="Expansión">
                       {view.card && (
                         <>
                           <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
@@ -179,9 +179,9 @@ export function InventoryPage() {
                         </>
                       )}
                     </td>
-                    <td>{view.card && <RarityBadge rarity={view.card.rarity} />}</td>
-                    <td>{view.card && <ColorPips colors={view.card.colors} />}</td>
-                    <td>
+                    <td data-label="Rareza">{view.card && <RarityBadge rarity={view.card.rarity} />}</td>
+                    <td data-label="Color">{view.card && <ColorPips colors={view.card.colors} />}</td>
+                    <td data-label="Cantidad">
                       <div className="qty-controls">
                         <button
                           type="button"
@@ -199,11 +199,11 @@ export function InventoryPage() {
                         </button>
                       </div>
                     </td>
-                    <td>{view.foil ? "✨" : "—"}</td>
-                    <td>{view.condition}</td>
-                    <td>{formatUsd(unitPrice)}</td>
-                    <td>{formatUsd(subtotal)}</td>
-                    <td>
+                    <td data-label="Foil">{view.foil ? "✨" : "—"}</td>
+                    <td data-label="Condición">{view.condition}</td>
+                    <td data-label="Precio unit.">{formatUsd(unitPrice)}</td>
+                    <td data-label="Subtotal">{formatUsd(subtotal)}</td>
+                    <td className="cell-actions">
                       <button
                         type="button"
                         className="btn btn-danger"
