@@ -747,6 +747,41 @@ textarea {
   color: var(--text-muted);
 }
 
+.google-signin {
+  position: relative;
+}
+
+.google-signin__fake {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.google-signin:hover .google-signin__fake {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* El botón real de Google va encima, invisible pero clicable — su iframe es
+   cross-origin, así que no se le puede reenviar un click por JS: hace falta que
+   el click del usuario le llegue directamente a él. */
+.google-signin__real {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  opacity: 0.01;
+}
+
 /* ---------- Search / identify forms ---------- */
 
 .identify-form {
