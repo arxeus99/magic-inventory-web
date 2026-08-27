@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CameraCapture, type CameraRecognition } from "../components/CameraCapture";
+import type { CameraRecognition } from "../components/CameraCapture";
 import { CardThumb } from "../components/CardThumb";
 import { ColorPips } from "../components/ColorPips";
-import { ErrorState } from "../components/LoadingState";
+import { ErrorState, LoadingState } from "../components/LoadingState";
 import { Modal } from "../components/Modal";
 import { PrintingPicker } from "../components/PrintingPicker";
 import { RarityBadge } from "../components/RarityBadge";
@@ -12,6 +12,10 @@ import { SetIcon } from "../components/SetIcon";
 import { apiClient } from "../lib/apiClient";
 import type { IdentifyCandidateDTO, PriceSnapshotDTO, CardDTO } from "../lib/api";
 import { formatEur } from "../lib/format";
+
+// tesseract.js (el OCR que usa la cámara) pesa bastante — se carga solo cuando
+// hace falta, no cada vez que se abre "Agregar carta" escribiendo el nombre.
+const CameraCapture = lazy(() => import("../components/CameraCapture").then((m) => ({ default: m.CameraCapture })));
 
 type InputMode = "text" | "camera";
 
@@ -104,7 +108,11 @@ export function AddCardPage() {
         </button>
       </div>
 
-      {inputMode === "camera" && <CameraCapture onRecognized={handleCameraRecognized} />}
+      {inputMode === "camera" && (
+        <Suspense fallback={<LoadingState label="Cargando cámara…" />}>
+          <CameraCapture onRecognized={handleCameraRecognized} />
+        </Suspense>
+      )}
 
       <form className="identify-form" onSubmit={handleIdentifySubmit}>
         <input

@@ -6,7 +6,18 @@ import App from "./App.tsx";
 import { AuthProvider } from "./lib/AuthContext";
 import "./index.css";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // El backend gratuito (Render) tarda en responder, sobre todo recién
+      // despertado — evitamos refetchear datos que casi nunca cambian solo por
+      // volver a una pestaña o remontar una página que ya los pidió hace poco.
+      staleTime: 60_000,
+      refetchOnWindowFocus: false,
+      retry: 1,
+    },
+  },
+});
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

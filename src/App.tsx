@@ -1,16 +1,20 @@
+import { lazy, Suspense, type ReactElement } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { LoadingState } from "./components/LoadingState";
-import { AddCardPage } from "./pages/AddCardPage";
-import { AdminPage } from "./pages/AdminPage";
-import { CardDetailPage } from "./pages/CardDetailPage";
-import { DeckDetailPage } from "./pages/DeckDetailPage";
-import { DecksPage } from "./pages/DecksPage";
-import { InventoryPage } from "./pages/InventoryPage";
-import { LoginPage } from "./pages/LoginPage";
-import { WishlistPage } from "./pages/WishlistPage";
 import { useAuth } from "./lib/AuthContext";
-import type { ReactElement } from "react";
+
+// Carga diferida por página: la mayoría de rutas no necesitan pagar el coste de
+// las páginas con dependencias pesadas (recharts en la ficha de carta,
+// tesseract.js en la cámara de "Agregar carta") solo por abrir el inventario.
+const InventoryPage = lazy(() => import("./pages/InventoryPage").then((m) => ({ default: m.InventoryPage })));
+const AddCardPage = lazy(() => import("./pages/AddCardPage").then((m) => ({ default: m.AddCardPage })));
+const CardDetailPage = lazy(() => import("./pages/CardDetailPage").then((m) => ({ default: m.CardDetailPage })));
+const DecksPage = lazy(() => import("./pages/DecksPage").then((m) => ({ default: m.DecksPage })));
+const DeckDetailPage = lazy(() => import("./pages/DeckDetailPage").then((m) => ({ default: m.DeckDetailPage })));
+const WishlistPage = lazy(() => import("./pages/WishlistPage").then((m) => ({ default: m.WishlistPage })));
+const AdminPage = lazy(() => import("./pages/AdminPage").then((m) => ({ default: m.AdminPage })));
+const LoginPage = lazy(() => import("./pages/LoginPage").then((m) => ({ default: m.LoginPage })));
 
 function RequireAuth({ children }: { children: ReactElement }) {
   const { user, isLoading } = useAuth();
@@ -29,33 +33,35 @@ function RequireAdmin({ children }: { children: ReactElement }) {
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/register" element={<Navigate to="/login" replace />} />
-      <Route path="/verify-email" element={<Navigate to="/login" replace />} />
+    <Suspense fallback={<LoadingState label="Cargando…" />}>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<Navigate to="/login" replace />} />
+        <Route path="/verify-email" element={<Navigate to="/login" replace />} />
 
-      <Route
-        element={
-          <RequireAuth>
-            <Layout />
-          </RequireAuth>
-        }
-      >
-        <Route index element={<InventoryPage />} />
-        <Route path="add" element={<AddCardPage />} />
-        <Route path="cards/:id" element={<CardDetailPage />} />
-        <Route path="decks" element={<DecksPage />} />
-        <Route path="decks/:id" element={<DeckDetailPage />} />
-        <Route path="wishlist" element={<WishlistPage />} />
         <Route
-          path="admin"
           element={
-            <RequireAdmin>
-              <AdminPage />
-            </RequireAdmin>
+            <RequireAuth>
+              <Layout />
+            </RequireAuth>
           }
-        />
-      </Route>
-    </Routes>
+        >
+          <Route index element={<InventoryPage />} />
+          <Route path="add" element={<AddCardPage />} />
+          <Route path="cards/:id" element={<CardDetailPage />} />
+          <Route path="decks" element={<DecksPage />} />
+          <Route path="decks/:id" element={<DeckDetailPage />} />
+          <Route path="wishlist" element={<WishlistPage />} />
+          <Route
+            path="admin"
+            element={
+              <RequireAdmin>
+                <AdminPage />
+              </RequireAdmin>
+            }
+          />
+        </Route>
+      </Routes>
+    </Suspense>
   );
 }
