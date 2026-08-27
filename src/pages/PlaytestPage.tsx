@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { CSSProperties, DragEvent, MouseEvent, ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { CardThumb } from "../components/CardThumb";
 import { ErrorState, LoadingState } from "../components/LoadingState";
@@ -26,6 +26,10 @@ function buildDeckInput(deck: DeckDetailDTO): PlaytestDeckInput {
 interface DragPayload {
   instanceId: string;
   from: ZoneName;
+  /** Dónde dentro de la carta se agarró al arrastrarla (en px), para que al soltarla el punto agarrado
+   * quede exactamente bajo el cursor en vez de forzar la esquina superior izquierda ahí. */
+  offsetX: number;
+  offsetY: number;
 }
 
 function readDragPayload(e: DragEvent): DragPayload | null {
@@ -88,16 +92,20 @@ function CounterRow({
 
 function CardTile({
   instance,
+  zone,
   onClickThumb,
   onDoubleClickThumb,
   onContextMenu,
+  onHoverChange,
   draggableFrom,
   style,
 }: {
   instance: CardInstance;
+  zone: ZoneName;
   onClickThumb?: () => void;
   onDoubleClickThumb?: () => void;
   onContextMenu?: (e: MouseEvent<HTMLDivElement>) => void;
+  onHoverChange?: (instanceId: string, zone: ZoneName, hovering: boolean) => void;
   draggableFrom?: ZoneName;
   style?: CSSProperties;
 }) {
@@ -109,10 +117,21 @@ function CardTile({
       draggable={!!draggableFrom}
       onDragStart={
         draggableFrom
-          ? (e) => e.dataTransfer.setData("text/plain", JSON.stringify({ instanceId: instance.instanceId, from: draggableFrom }))
+          ? (e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              const payload: DragPayload = {
+                instanceId: instance.instanceId,
+                from: draggableFrom,
+                offsetX: e.clientX - rect.left,
+                offsetY: e.clientY - rect.top,
+              };
+              e.dataTransfer.setData("text/plain", JSON.stringify(payload));
+            }
           : undefined
       }
       onContextMenu={onContextMenu}
+      onMouseEnter={() => onHoverChange?.(instance.instanceId, zone, true)}
+      onMouseLeave={() => onHoverChange?.(instance.instanceId, zone, false)}
     >
       <span
         className={`playtest-card__thumb-wrap${instance.tapped ? " playtest-card__thumb-wrap--tapped" : ""}`}
@@ -216,12 +235,76 @@ export function PlaytestPage() {
   const [peeking, setPeeking] = useState<CardInstance[] | null>(null);
   const [lookDecisions, setLookDecisions] = useState<Record<string, "top" | "bottom" | "graveyard">>({});
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const hoveredCardRef = useRef<{ instanceId: string; zone: ZoneName } | null>(null);
+
+  function setHoveredCard(instanceId: string, zone: ZoneName, hovering: boolean) {
+    if (hovering) {
+      hoveredCardRef.current = { instanceId, zone };
+    } else if (hoveredCardRef.current?.instanceId === instanceId) {
+      hoveredCardRef.current = null;
+    }
+  }
 
   useEffect(() => {
     if (deckQuery.data && !state) {
       setState(createInitialState(buildDeckInput(deckQuery.data)));
     }
   }, [deckQuery.data, state]);
+
+  // Atajos de teclado: D (robar) y U (enderezar todo) son globales; T/G/E/H/L/B actúan sobre la
+  // carta bajo el cursor en ese momento. move()/dispatch() son estables (siempre despachan sobre el
+  // estado más reciente vía setState funcional), así que no hace falta re-crear este listener.
+  useEffect(() => {
+    function isTypingTarget(el: Element | null): boolean {
+      if (!el) return false;
+      const tag = el.tagName;
+      return tag === "INPUT" || tag === "TEXTAREA" || (el as HTMLElement).isContentEditable;
+    }
+
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isTypingTarget(document.activeElement)) return;
+
+      const key = e.key.toLowerCase();
+      if (key === "d") {
+        e.preventDefault();
+        dispatch({ type: "draw" });
+        return;
+      }
+      if (key === "u") {
+        e.preventDefault();
+        dispatch({ type: "untapAll" });
+        return;
+      }
+
+      const hovered = hoveredCardRef.current;
+      if (!hovered) return;
+      const { instanceId, zone } = hovered;
+
+      if (key === "t" && zone === "battlefield") {
+        e.preventDefault();
+        dispatch({ type: "toggleTap", instanceId });
+      } else if (key === "g" && zone !== "graveyard") {
+        e.preventDefault();
+        move(instanceId, zone, "graveyard");
+      } else if (key === "e" && zone !== "exile") {
+        e.preventDefault();
+        move(instanceId, zone, "exile");
+      } else if (key === "h" && zone !== "hand") {
+        e.preventDefault();
+        move(instanceId, zone, "hand");
+      } else if (key === "l" && zone !== "library") {
+        e.preventDefault();
+        move(instanceId, zone, "library", true);
+      } else if (key === "b" && zone !== "library") {
+        e.preventDefault();
+        move(instanceId, zone, "library", false);
+      }
+    }
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -368,8 +451,8 @@ export function PlaytestPage() {
     const payload = readDragPayload(e);
     if (!payload) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = clampPercent(((e.clientX - rect.left) / rect.width) * 100);
-    const y = clampPercent(((e.clientY - rect.top) / rect.height) * 100);
+    const x = clampPercent(((e.clientX - rect.left - payload.offsetX) / rect.width) * 100);
+    const y = clampPercent(((e.clientY - rect.top - payload.offsetY) / rect.height) * 100);
     if (payload.from === "battlefield") {
       dispatch({ type: "reposition", instanceId: payload.instanceId, x, y });
     } else {
@@ -510,10 +593,12 @@ export function PlaytestPage() {
             <CardTile
               key={instance.instanceId}
               instance={instance}
+              zone="battlefield"
               draggableFrom="battlefield"
               style={{ position: "absolute", left: `${instance.x ?? 4}%`, top: `${instance.y ?? 4}%` }}
               onClickThumb={() => dispatch({ type: "toggleTap", instanceId: instance.instanceId })}
               onContextMenu={(e) => openContextMenu(e, { kind: "card", instanceId: instance.instanceId, zone: "battlefield" })}
+              onHoverChange={setHoveredCard}
             />
           ))}
         </div>
@@ -536,9 +621,11 @@ export function PlaytestPage() {
                 <CardTile
                   key={instance.instanceId}
                   instance={instance}
+                  zone="hand"
                   draggableFrom="hand"
                   onDoubleClickThumb={() => handleHandDoubleClick(instance)}
                   onContextMenu={(e) => openContextMenu(e, { kind: "card", instanceId: instance.instanceId, zone: "hand" })}
+                  onHoverChange={setHoveredCard}
                 />
               ))}
             </div>
@@ -560,8 +647,10 @@ export function PlaytestPage() {
                 <span className="playtest-pile__label">Mando</span>
                 <CardTile
                   instance={commander}
+                  zone="command"
                   draggableFrom="command"
                   onContextMenu={(e) => openContextMenu(e, { kind: "card", instanceId: commander.instanceId, zone: "command" })}
+                  onHoverChange={setHoveredCard}
                 />
               </div>
             ) : (
@@ -694,8 +783,10 @@ export function PlaytestPage() {
               <CardTile
                 key={instance.instanceId}
                 instance={instance}
+                zone="library"
                 draggableFrom="library"
                 onContextMenu={(e) => openContextMenu(e, { kind: "card", instanceId: instance.instanceId, zone: "library" })}
+                onHoverChange={setHoveredCard}
               />
             ))}
           </div>
@@ -713,8 +804,10 @@ export function PlaytestPage() {
               <CardTile
                 key={instance.instanceId}
                 instance={instance}
+                zone={viewingZone}
                 draggableFrom={viewingZone}
                 onContextMenu={(e) => openContextMenu(e, { kind: "card", instanceId: instance.instanceId, zone: viewingZone })}
+                onHoverChange={setHoveredCard}
               />
             ))}
           </div>
