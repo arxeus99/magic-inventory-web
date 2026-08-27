@@ -65,6 +65,7 @@ export type PlaytestAction =
   | { type: "draw"; count?: number }
   | { type: "mulligan" }
   | { type: "move"; instanceId: string; from: ZoneName; to: ZoneName; toTop?: boolean }
+  | { type: "playWithMana"; instanceId: string; from: ZoneName; tapInstanceIds: string[] }
   | { type: "toggleTap"; instanceId: string }
   | { type: "untapAll" }
   | { type: "shuffleLibrary" }
@@ -104,6 +105,19 @@ export function playtestReducer(state: PlaytestState, action: PlaytestAction): P
         dest.push(movedCard);
       }
       return { ...state, zones: { ...state.zones, [action.from]: newSource, [action.to]: dest } };
+    }
+    case "playWithMana": {
+      const source = state.zones[action.from];
+      const idx = source.findIndex((c) => c.instanceId === action.instanceId);
+      if (idx === -1) return state;
+      const card = source[idx];
+      const newSource = [...source.slice(0, idx), ...source.slice(idx + 1)];
+      const tapSet = new Set(action.tapInstanceIds);
+      const battlefield = state.zones.battlefield.map((c) =>
+        tapSet.has(c.instanceId) ? { ...c, tapped: true } : c,
+      );
+      battlefield.push({ ...card, tapped: false });
+      return { ...state, zones: { ...state.zones, [action.from]: newSource, battlefield } };
     }
     case "toggleTap": {
       const battlefield = state.zones.battlefield.map((c) =>

@@ -7,6 +7,7 @@ import { Modal } from "../components/Modal";
 import type { CardDTO, DeckDetailDTO } from "../lib/api";
 import { apiClient } from "../lib/apiClient";
 import { primaryTypeLabel, TYPE_GROUP_ORDER } from "../lib/cardType";
+import { isFreeToPlay, landProducedColors, parseManaCost, selectLandsForCost } from "../lib/mana";
 import type { CardInstance, PlaytestAction, PlaytestDeckInput, PlaytestState, ZoneName } from "../lib/playtest";
 import { createInitialState, playtestReducer } from "../lib/playtest";
 
@@ -155,6 +156,34 @@ export function PlaytestPage() {
     dispatch({ type: "move", instanceId, from, to, toTop });
   }
 
+  /**
+   * Comprueba si hay tierras sin tocar suficientes para pagar el coste de la carta y,
+   * si las hay, las tapa automáticamente al jugarla. Es una aproximación (no entiende
+   * costes reducidos, X, ni tierras raras que no digan "Add" claramente en su texto),
+   * así que si no encuentra maná suficiente deja elegir si jugarla igualmente.
+   */
+  function handlePlay(instance: CardInstance, from: ZoneName) {
+    const cost = parseManaCost(instance.card.manaCost);
+    if (isFreeToPlay(cost)) {
+      move(instance.instanceId, from, "battlefield");
+      return;
+    }
+    const untappedLands = state!.zones.battlefield.filter(
+      (c) => !c.tapped && (c.card.typeLine ?? "").includes("Land"),
+    );
+    const landInfo = untappedLands.map((l) => ({ instanceId: l.instanceId, colors: landProducedColors(l.card) }));
+    const tapPlan = selectLandsForCost(cost, landInfo);
+    if (!tapPlan) {
+      const proceed = confirm(
+        `No detecto maná suficiente para ${instance.card.name} (coste ${instance.card.manaCost ?? "?"}). ¿Jugarla igualmente sin tapar tierras?`,
+      );
+      if (!proceed) return;
+      move(instance.instanceId, from, "battlefield");
+      return;
+    }
+    dispatch({ type: "playWithMana", instanceId: instance.instanceId, from, tapInstanceIds: tapPlan });
+  }
+
   const zoneModalInstances = viewingZone ? state.zones[viewingZone] : [];
   const battlefieldGroups = groupBattlefield(state.zones.battlefield);
   const graveyardTop = state.zones.graveyard[state.zones.graveyard.length - 1];
@@ -265,7 +294,7 @@ export function PlaytestPage() {
               <span className="playtest-pile__label">Mando</span>
               <CardTile
                 instance={commander}
-                actions={[{ label: "Lanzar", onClick: () => move(commander.instanceId, "command", "battlefield") }]}
+                actions={[{ label: "Lanzar", onClick: () => handlePlay(commander, "command") }]}
               />
             </div>
           ) : (
@@ -308,7 +337,7 @@ export function PlaytestPage() {
                 key={instance.instanceId}
                 instance={instance}
                 actions={[
-                  { label: "Jugar", onClick: () => move(instance.instanceId, "hand", "battlefield") },
+                  { label: "Jugar", onClick: () => handlePlay(instance, "hand") },
                   { label: "Descartar", onClick: () => move(instance.instanceId, "hand", "graveyard") },
                   { label: "Exiliar", onClick: () => move(instance.instanceId, "hand", "exile") },
                 ]}

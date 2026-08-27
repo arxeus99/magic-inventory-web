@@ -718,13 +718,23 @@ textarea {
   aspect-ratio: 63 / 88;
   border-radius: var(--radius-sm);
   background: linear-gradient(135deg, #2b2140, #171225 60%, #0d0a16);
-  border: 2px solid var(--border);
+  border: 2px solid #4a3f6b;
+  padding: 5px;
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
   box-shadow: var(--shadow-sm);
   cursor: pointer;
+}
+
+.playtest-card-back::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: calc(var(--radius-sm) - 2px);
+  pointer-events: none;
 }
 
 .playtest-card-back--empty {
@@ -734,16 +744,21 @@ textarea {
   cursor: default;
 }
 
+.playtest-card-back--empty::before {
+  display: none;
+}
+
 .playtest-card-back-wrap {
   display: inline-block;
   cursor: pointer;
 }
 
 .playtest-card-back__emblem {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, var(--accent), #6c3ce0 60%, #2c1a63);
+  width: 40px;
+  height: 40px;
+  transform: rotate(45deg);
+  background: radial-gradient(circle at 35% 35%, var(--accent), #6c3ce0 55%, #2c1a63);
+  border: 1px solid rgba(255, 255, 255, 0.2);
   box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.06) inset;
 }
 
