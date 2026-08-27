@@ -22,6 +22,7 @@ import type {
   ListInventoryParams,
   PreconDeckDetailDTO,
   PreconDeckSummaryDTO,
+  PreconDiffResultDTO,
   PriceSnapshotDTO,
   PrintingDTO,
   SearchCardsParams,
@@ -233,6 +234,10 @@ export class MagicInventoryApiClient {
 
   removeCardFromDeck(deckId: string, cardId: string): Promise<DeckDetailDTO> {
     return this.request(`/decks/${deckId}/cards/${cardId}`, { method: "DELETE" });
+  }
+
+  getPreconDiff(deckId: string): Promise<PreconDiffResultDTO> {
+    return this.request(`/decks/${deckId}/precon-diff`);
   }
 
   // --- Mazos preconstruidos (Commander) ---

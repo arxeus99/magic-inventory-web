@@ -207,6 +207,8 @@ export interface DeckDTO {
   name: string;
   format: DeckFormat;
   commanderCardId: string | null;
+  coverCardId: string | null;
+  sourcePreconDeckId: string | null;
 }
 
 export interface DeckSummaryDTO {
@@ -215,6 +217,8 @@ export interface DeckSummaryDTO {
   format: DeckFormat;
   cardCount: number;
   hasCommander: boolean;
+  commanderCard: CardDTO | null;
+  coverCard: CardDTO | null;
 }
 
 export type DeckViolationCode =
@@ -250,6 +254,7 @@ export interface DeckCardViewDTO {
 export interface DeckDetailDTO {
   deck: DeckDTO;
   commander: DeckCardViewDTO | null;
+  coverCard: CardDTO | null;
   entries: DeckCardViewDTO[];
   validation: DeckValidationDTO;
   totalValueUsd: number | null;
@@ -259,11 +264,13 @@ export interface DeckDetailDTO {
 export interface CreateDeckRequest {
   name: string;
   format: DeckFormat;
+  coverCardId?: string;
 }
 
 export interface UpdateDeckRequest {
   name?: string;
   commanderCardId?: string | null;
+  coverCardId?: string | null;
 }
 
 export interface AddCardToDeckRequest {
@@ -310,4 +317,20 @@ export interface MissingCollectionCardDTO {
 export interface ImportPreconDeckResultDTO {
   deckId: string;
   missingFromCollection: MissingCollectionCardDTO[];
+}
+
+export interface PreconDiffEntryDTO {
+  cardId: string;
+  name: string;
+  preconQuantity: number;
+  deckQuantity: number;
+}
+
+export interface PreconDiffResultDTO {
+  preconDeckId: string;
+  preconDeckName: string;
+  /** Cartas del precon original que faltan (o hay de menos) en el mazo actual. */
+  missing: PreconDiffEntryDTO[];
+  /** Cartas del mazo actual que no estaban en el precon original (o hay de más). */
+  extra: PreconDiffEntryDTO[];
 }
