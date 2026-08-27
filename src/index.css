@@ -691,11 +691,31 @@ textarea {
   margin-bottom: 0.4rem;
 }
 
+.playtest-hand-and-piles {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin: 1rem 0;
+}
+
+.playtest-hand-panel {
+  flex: 1 1 320px;
+  min-width: 0;
+  padding: 0.75rem;
+}
+
+.playtest-hand-row {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
 .playtest-piles-row {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
   gap: 1.25rem;
-  margin-bottom: 1rem;
 }
 
 .playtest-pile {

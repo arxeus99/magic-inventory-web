@@ -325,77 +325,79 @@ export function PlaytestPage() {
         )}
       </div>
 
-      <div className="playtest-piles-row">
-        <LibraryPile
-          count={state.zones.library.length}
-          onDraw={() => dispatch({ type: "draw" })}
-          onView={() => setViewingLibrary(true)}
-          lookCount={lookCount}
-          onLookCountChange={setLookCount}
-          onLook={() => {
-            const n = Math.max(1, Math.min(lookCount, state.zones.library.length));
-            setPeeking(state.zones.library.slice(0, n));
-            setLookDecisions({});
-          }}
-        />
-
-        {isCommanderDeck &&
-          (commander ? (
-            <div className="playtest-pile">
-              <span className="playtest-pile__label">Mando</span>
-              <CardTile
-                instance={commander}
-                actions={[{ label: "Lanzar", onClick: () => handlePlay(commander, "command") }]}
-              />
-            </div>
+      <div className="playtest-hand-and-piles">
+        <div className="card-surface playtest-hand-panel">
+          <h2 style={{ fontSize: "0.85rem", margin: "0 0 8px" }}>Mano · {state.zones.hand.length}</h2>
+          {state.zones.hand.length === 0 ? (
+            <p className="state-message" style={{ margin: 0 }}>
+              No tienes cartas en la mano.
+            </p>
           ) : (
-            <EmptyPile label="Mando" />
-          ))}
+            <div className="playtest-row playtest-hand-row">
+              {state.zones.hand.map((instance) => (
+                <CardTile
+                  key={instance.instanceId}
+                  instance={instance}
+                  actions={[
+                    { label: "Jugar", onClick: () => handlePlay(instance, "hand") },
+                    { label: "Descartar", onClick: () => move(instance.instanceId, "hand", "graveyard") },
+                    { label: "Exiliar", onClick: () => move(instance.instanceId, "hand", "exile") },
+                  ]}
+                />
+              ))}
+            </div>
+          )}
+        </div>
 
-        {graveyardTop ? (
-          <FaceUpPile
-            label="Cementerio"
-            topCard={graveyardTop.card}
-            count={state.zones.graveyard.length}
-            onView={() => setViewingZone("graveyard")}
+        <div className="playtest-piles-row">
+          <LibraryPile
+            count={state.zones.library.length}
+            onDraw={() => dispatch({ type: "draw" })}
+            onView={() => setViewingLibrary(true)}
+            lookCount={lookCount}
+            onLookCountChange={setLookCount}
+            onLook={() => {
+              const n = Math.max(1, Math.min(lookCount, state.zones.library.length));
+              setPeeking(state.zones.library.slice(0, n));
+              setLookDecisions({});
+            }}
           />
-        ) : (
-          <EmptyPile label="Cementerio" />
-        )}
 
-        {exileTop ? (
-          <FaceUpPile
-            label="Exilio"
-            topCard={exileTop.card}
-            count={state.zones.exile.length}
-            onView={() => setViewingZone("exile")}
-          />
-        ) : (
-          <EmptyPile label="Exilio" />
-        )}
-      </div>
-
-      <div className="card-surface" style={{ padding: "0.75rem", margin: "1rem 0" }}>
-        <h2 style={{ fontSize: "0.85rem", margin: "0 0 8px" }}>Mano · {state.zones.hand.length}</h2>
-        {state.zones.hand.length === 0 ? (
-          <p className="state-message" style={{ margin: 0 }}>
-            No tienes cartas en la mano.
-          </p>
-        ) : (
-          <div className="playtest-row">
-            {state.zones.hand.map((instance) => (
-              <CardTile
-                key={instance.instanceId}
-                instance={instance}
-                actions={[
-                  { label: "Jugar", onClick: () => handlePlay(instance, "hand") },
-                  { label: "Descartar", onClick: () => move(instance.instanceId, "hand", "graveyard") },
-                  { label: "Exiliar", onClick: () => move(instance.instanceId, "hand", "exile") },
-                ]}
-              />
+          {isCommanderDeck &&
+            (commander ? (
+              <div className="playtest-pile">
+                <span className="playtest-pile__label">Mando</span>
+                <CardTile
+                  instance={commander}
+                  actions={[{ label: "Lanzar", onClick: () => handlePlay(commander, "command") }]}
+                />
+              </div>
+            ) : (
+              <EmptyPile label="Mando" />
             ))}
-          </div>
-        )}
+
+          {graveyardTop ? (
+            <FaceUpPile
+              label="Cementerio"
+              topCard={graveyardTop.card}
+              count={state.zones.graveyard.length}
+              onView={() => setViewingZone("graveyard")}
+            />
+          ) : (
+            <EmptyPile label="Cementerio" />
+          )}
+
+          {exileTop ? (
+            <FaceUpPile
+              label="Exilio"
+              topCard={exileTop.card}
+              count={state.zones.exile.length}
+              onView={() => setViewingZone("exile")}
+            />
+          ) : (
+            <EmptyPile label="Exilio" />
+          )}
+        </div>
       </div>
 
       {pickingToken && (
