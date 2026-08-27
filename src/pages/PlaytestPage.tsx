@@ -37,14 +37,40 @@ function groupBattlefield(instances: CardInstance[]) {
   }));
 }
 
+function CounterRow({
+  label,
+  value,
+  onAdjust,
+}: {
+  label: string;
+  value: number;
+  onAdjust: (delta: number) => void;
+}) {
+  return (
+    <div className="playtest-counter-row">
+      <button type="button" className="playtest-counter-btn" onClick={() => onAdjust(-1)} disabled={value === 0}>
+        −
+      </button>
+      <span className={`playtest-counter-value${value > 0 ? " playtest-counter-value--active" : ""}`}>
+        {label} {value}
+      </span>
+      <button type="button" className="playtest-counter-btn" onClick={() => onAdjust(1)}>
+        +
+      </button>
+    </div>
+  );
+}
+
 function CardTile({
   instance,
   actions,
   onClickThumb,
+  onAdjustCounter,
 }: {
   instance: CardInstance;
   actions: { label: string; onClick: () => void }[];
   onClickThumb?: () => void;
+  onAdjustCounter?: (kind: "plusOne" | "generic", delta: number) => void;
 }) {
   return (
     <div className="playtest-card">
@@ -59,6 +85,20 @@ function CardTile({
           className="card-thumb card-thumb--playtest"
         />
       </span>
+      {onAdjustCounter && (
+        <>
+          <CounterRow
+            label="+1/+1"
+            value={instance.plusOneCounters}
+            onAdjust={(delta) => onAdjustCounter("plusOne", delta)}
+          />
+          <CounterRow
+            label="Ctr"
+            value={instance.genericCounters}
+            onAdjust={(delta) => onAdjustCounter("generic", delta)}
+          />
+        </>
+      )}
       <div className="playtest-card__actions">
         {actions.map((action) => (
           <button key={action.label} type="button" className="edition-link" onClick={action.onClick}>
@@ -312,6 +352,9 @@ export function PlaytestPage() {
                     key={instance.instanceId}
                     instance={instance}
                     onClickThumb={() => dispatch({ type: "toggleTap", instanceId: instance.instanceId })}
+                    onAdjustCounter={(kind, delta) =>
+                      dispatch({ type: "adjustCounter", instanceId: instance.instanceId, kind, delta })
+                    }
                     actions={[
                       { label: "Mano", onClick: () => move(instance.instanceId, "battlefield", "hand") },
                       { label: "Cementerio", onClick: () => move(instance.instanceId, "battlefield", "graveyard") },

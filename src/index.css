@@ -676,6 +676,43 @@ textarea {
   cursor: default;
 }
 
+.playtest-counter-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.playtest-counter-btn {
+  width: 15px;
+  height: 15px;
+  line-height: 13px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  cursor: pointer;
+}
+
+.playtest-counter-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.playtest-counter-value {
+  font-size: 0.62rem;
+  color: var(--text-faint);
+  min-width: 34px;
+  text-align: center;
+}
+
+.playtest-counter-value--active {
+  color: var(--accent);
+  font-weight: 700;
+}
+
 .playtest-subzone + .playtest-subzone {
   margin-top: 0.75rem;
   padding-top: 0.75rem;

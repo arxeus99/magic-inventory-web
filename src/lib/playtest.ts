@@ -6,6 +6,10 @@ export interface CardInstance {
   instanceId: string;
   card: CardDTO;
   tapped: boolean;
+  /** Contadores +1/+1, independientes de los contadores genéricos. */
+  plusOneCounters: number;
+  /** Contadores genéricos (de números "sin más" — lealtad, veneno, carga, lo que sea). */
+  genericCounters: number;
 }
 
 export interface PlaytestState {
@@ -36,12 +40,16 @@ function nextInstanceId(): string {
   return `inst-${instanceCounter}`;
 }
 
+function newInstance(card: CardDTO): CardInstance {
+  return { instanceId: nextInstanceId(), card, tapped: false, plusOneCounters: 0, genericCounters: 0 };
+}
+
 function buildLibrary(entries: PlaytestDeckInput["entries"]): CardInstance[] {
   const cards: CardInstance[] = [];
   for (const entry of entries) {
     if (!entry.card) continue;
     for (let i = 0; i < entry.quantity; i++) {
-      cards.push({ instanceId: nextInstanceId(), card: entry.card, tapped: false });
+      cards.push(newInstance(entry.card));
     }
   }
   return shuffle(cards);
@@ -50,9 +58,7 @@ function buildLibrary(entries: PlaytestDeckInput["entries"]): CardInstance[] {
 export function createInitialState(input: PlaytestDeckInput): PlaytestState {
   const library = buildLibrary(input.entries);
   const hand = library.splice(0, Math.min(7, library.length));
-  const command: CardInstance[] = input.commanderCard
-    ? [{ instanceId: nextInstanceId(), card: input.commanderCard, tapped: false }]
-    : [];
+  const command: CardInstance[] = input.commanderCard ? [newInstance(input.commanderCard)] : [];
   return {
     zones: { library, hand, battlefield: [], graveyard: [], exile: [], command },
     life: input.startingLife,
@@ -72,6 +78,7 @@ export type PlaytestAction =
   | { type: "lifeDelta"; amount: number }
   | { type: "nextTurn" }
   | { type: "createToken"; card: CardDTO }
+  | { type: "adjustCounter"; instanceId: string; kind: "plusOne" | "generic"; delta: number }
   | {
       type: "resolveLookAtTop";
       peekedIds: string[];
@@ -101,10 +108,14 @@ export function playtestReducer(state: PlaytestState, action: PlaytestAction): P
       const newSource = [...source.slice(0, idx), ...source.slice(idx + 1)];
       const dest = [...state.zones[action.to]];
       // Al entrar al campo, a la mano o al mando, la carta llega siempre enderezada.
-      const movedCard =
-        action.to === "battlefield" || action.to === "hand" || action.to === "command"
-          ? { ...card, tapped: false }
-          : card;
+      // Y al salir del campo de batalla, sus contadores desaparecen (regla real de Magic).
+      const movedCard = {
+        ...card,
+        tapped:
+          action.to === "battlefield" || action.to === "hand" || action.to === "command" ? false : card.tapped,
+        plusOneCounters: action.from === "battlefield" ? 0 : card.plusOneCounters,
+        genericCounters: action.from === "battlefield" ? 0 : card.genericCounters,
+      };
       if (action.to === "library" && action.toTop) {
         dest.unshift(movedCard);
       } else {
@@ -154,10 +165,14 @@ export function playtestReducer(state: PlaytestState, action: PlaytestAction): P
       };
     }
     case "createToken": {
-      const battlefield = [
-        ...state.zones.battlefield,
-        { instanceId: nextInstanceId(), card: action.card, tapped: false },
-      ];
+      const battlefield = [...state.zones.battlefield, newInstance(action.card)];
+      return { ...state, zones: { ...state.zones, battlefield } };
+    }
+    case "adjustCounter": {
+      const key = action.kind === "plusOne" ? "plusOneCounters" : "genericCounters";
+      const battlefield = state.zones.battlefield.map((c) =>
+        c.instanceId === action.instanceId ? { ...c, [key]: Math.max(0, c[key] + action.delta) } : c,
+      );
       return { ...state, zones: { ...state.zones, battlefield } };
     }
     case "resolveLookAtTop": {
