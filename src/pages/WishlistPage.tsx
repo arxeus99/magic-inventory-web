@@ -1,18 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { CardGridItem } from "../components/CardGridItem";
 import { CardIdentifySearch } from "../components/CardIdentifySearch";
 import { CardThumb } from "../components/CardThumb";
 import { ColorPips } from "../components/ColorPips";
 import { ErrorState, LoadingState } from "../components/LoadingState";
 import { RarityBadge } from "../components/RarityBadge";
 import { SetIcon } from "../components/SetIcon";
-import type { IdentifyCandidateDTO } from "../lib/api";
+import { ViewModeToggle } from "../components/ViewModeToggle";
+import type { CardDTO } from "../lib/api";
 import { apiClient } from "../lib/apiClient";
 import type { CardListNavState } from "../lib/cardListNav";
 import { formatEur } from "../lib/format";
+import { useViewMode } from "../lib/useViewMode";
 
 export function WishlistPage() {
   const queryClient = useQueryClient();
+  const { mode: viewMode, setMode: setViewMode } = useViewMode("wishlist");
 
   const wishlistQuery = useQuery({ queryKey: ["wishlist"], queryFn: () => apiClient.listWishlist() });
 
@@ -21,7 +25,7 @@ export function WishlistPage() {
   }
 
   const addMutation = useMutation({
-    mutationFn: (candidate: IdentifyCandidateDTO) => apiClient.addWishlistItem({ cardId: candidate.card.id }),
+    mutationFn: (card: CardDTO) => apiClient.addWishlistItem({ cardId: card.id }),
     onSuccess: invalidate,
   });
 
@@ -47,7 +51,10 @@ export function WishlistPage() {
 
   return (
     <div>
-      <h1>Buscados</h1>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+        <h1>Buscados</h1>
+        <ViewModeToggle mode={viewMode} onChange={setViewMode} />
+      </div>
       <p className="card-meta">Cartas que quieres tener pero todavía no están en tu colección.</p>
 
       <CardIdentifySearch placeholder="Añadir carta a buscados" onSelect={(c) => addMutation.mutate(c)} />
@@ -66,6 +73,23 @@ export function WishlistPage() {
           backTo: "/wishlist",
           backLabel: "a buscados",
         };
+        if (viewMode === "grid") {
+          return (
+            <div className="card-grid" style={{ marginTop: "1.25rem" }}>
+              {wishlistQuery.data.items.map((view) => (
+                <CardGridItem
+                  key={view.id}
+                  to={`/cards/${view.cardId}`}
+                  state={listNavState}
+                  image={view.card?.images.small}
+                  previewImage={view.card?.images.normal}
+                  name={view.card?.name ?? "—"}
+                  colors={view.card?.colors ?? []}
+                />
+              ))}
+            </div>
+          );
+        }
         return (
         <div className="card-surface" style={{ marginTop: "1.25rem" }}>
           <table className="inventory-table">

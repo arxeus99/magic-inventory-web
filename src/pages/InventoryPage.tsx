@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { CardGridItem } from "../components/CardGridItem";
 import { CardThumb } from "../components/CardThumb";
 import { ColorPips } from "../components/ColorPips";
 import { ErrorState, LoadingState } from "../components/LoadingState";
@@ -9,11 +10,13 @@ import { PrintingPicker } from "../components/PrintingPicker";
 import { RarityBadge } from "../components/RarityBadge";
 import { SetFilterDropdown } from "../components/SetFilterDropdown";
 import { SetIcon } from "../components/SetIcon";
+import { ViewModeToggle } from "../components/ViewModeToggle";
 import { apiClient } from "../lib/apiClient";
 import type { CardListNavState } from "../lib/cardListNav";
 import { primaryTypeLabel, TYPE_GROUP_ORDER } from "../lib/cardType";
 import { formatEur } from "../lib/format";
 import { useCollapsedTypeGroups } from "../lib/useCollapsedTypeGroups";
+import { useViewMode } from "../lib/useViewMode";
 import type { InventoryItemViewDTO, InventorySortField, ManaColor, SortDirection } from "../lib/api";
 import { MANA_COLORS, RARITIES } from "../lib/api";
 
@@ -32,6 +35,7 @@ export function InventoryPage() {
   const [pageJump, setPageJump] = useState("");
   const [editingItem, setEditingItem] = useState<InventoryItemViewDTO | null>(null);
   const { collapsed, toggle: toggleGroup } = useCollapsedTypeGroups();
+  const { mode: viewMode, setMode: setViewMode } = useViewMode("inventory");
 
   const queryClient = useQueryClient();
 
@@ -118,6 +122,11 @@ export function InventoryPage() {
 
   return (
     <div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+        <h1>Inventario</h1>
+        <ViewModeToggle mode={viewMode} onChange={setViewMode} />
+      </div>
+
       <div className="filters-bar">
         <div className="field">
           <label htmlFor="name">Buscar por nombre</label>
@@ -193,7 +202,44 @@ export function InventoryPage() {
         </p>
       )}
 
-      {inventoryQuery.data && inventoryQuery.data.items.length > 0 && (
+      {inventoryQuery.data && inventoryQuery.data.items.length > 0 && viewMode === "grid" && (
+        <div>
+          {groups.map((group) => {
+            const isCollapsed = collapsed.has(group.label);
+            return (
+              <div key={group.label} style={{ marginBottom: "1rem" }}>
+                <button
+                  type="button"
+                  className="type-group-header__btn"
+                  style={{ padding: "0.4rem 0" }}
+                  onClick={() => toggleGroup(group.label)}
+                >
+                  <span className={`type-group-header__chevron${isCollapsed ? " collapsed" : ""}`}>▾</span>
+                  {group.label} · {group.items.length}
+                </button>
+                {!isCollapsed && (
+                  <div className="card-grid">
+                    {group.items.map((view) => (
+                      <CardGridItem
+                        key={view.id}
+                        to={`/cards/${view.cardId}`}
+                        state={listNavState}
+                        image={view.card?.images.small}
+                        previewImage={view.card?.images.normal}
+                        name={view.card?.name ?? "—"}
+                        colors={view.card?.colors ?? []}
+                        foil={view.foil}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {inventoryQuery.data && inventoryQuery.data.items.length > 0 && viewMode === "list" && (
         <div className="card-surface">
           <table className="inventory-table">
             <thead>

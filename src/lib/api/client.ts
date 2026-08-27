@@ -149,6 +149,10 @@ export class MagicInventoryApiClient {
     return this.request(`/cards/printings${buildQueryString({ name })}`);
   }
 
+  autocompleteCards(q: string, limit?: number): Promise<{ cards: CardDTO[] }> {
+    return this.request(`/cards/autocomplete${buildQueryString({ q, limit })}`);
+  }
+
   addInventoryItem(input: AddInventoryItemRequest): Promise<{ item: InventoryItemDTO }> {
     return this.request("/inventory", { method: "POST", body: JSON.stringify(input) });
   }

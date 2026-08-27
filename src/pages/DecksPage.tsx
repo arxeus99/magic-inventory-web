@@ -1,14 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { CardGridItem } from "../components/CardGridItem";
 import { CardIdentifySearch } from "../components/CardIdentifySearch";
 import { CardThumb } from "../components/CardThumb";
 import { ColorPips } from "../components/ColorPips";
 import { Modal } from "../components/Modal";
 import { PreconDeckImportPanel } from "../components/PreconDeckImportPanel";
 import { ErrorState, LoadingState } from "../components/LoadingState";
-import type { DeckFormat, IdentifyCandidateDTO } from "../lib/api";
+import { ViewModeToggle } from "../components/ViewModeToggle";
+import type { CardDTO, DeckFormat } from "../lib/api";
 import { apiClient } from "../lib/apiClient";
+import { useViewMode } from "../lib/useViewMode";
 
 type Mode = "empty" | "precon";
 
@@ -18,14 +21,15 @@ export function DecksPage() {
   const [mode, setMode] = useState<Mode>("empty");
   const [name, setName] = useState("");
   const [format, setFormat] = useState<DeckFormat>("commander");
-  const [coverCandidate, setCoverCandidate] = useState<IdentifyCandidateDTO | null>(null);
+  const [coverCard, setCoverCard] = useState<CardDTO | null>(null);
   const [pickingCover, setPickingCover] = useState(false);
+  const { mode: viewMode, setMode: setViewMode } = useViewMode("decks");
 
   const decksQuery = useQuery({ queryKey: ["decks"], queryFn: () => apiClient.listDecks() });
 
   const createMutation = useMutation({
     mutationFn: () =>
-      apiClient.createDeck({ name: name.trim(), format, coverCardId: coverCandidate?.card.id }),
+      apiClient.createDeck({ name: name.trim(), format, coverCardId: coverCard?.id }),
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ["decks"] });
       navigate(`/decks/${result.deck.id}`);
@@ -34,7 +38,10 @@ export function DecksPage() {
 
   return (
     <div>
-      <h1>Mazos</h1>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+        <h1>Mazos</h1>
+        <ViewModeToggle mode={viewMode} onChange={setViewMode} />
+      </div>
 
       <div className="input-mode-tabs">
         <button type="button" className={mode === "empty" ? "active" : ""} onClick={() => setMode("empty")}>
@@ -60,7 +67,7 @@ export function DecksPage() {
               value={format}
               onChange={(e) => {
                 setFormat(e.target.value as DeckFormat);
-                setCoverCandidate(null);
+                setCoverCard(null);
               }}
             >
               <option value="commander">Commander</option>
@@ -73,22 +80,22 @@ export function DecksPage() {
 
           {format !== "commander" && (
             <div style={{ marginTop: "0.75rem" }}>
-              {coverCandidate ? (
+              {coverCard ? (
                 <div className="candidate-card" style={{ border: "none", cursor: "default", padding: 0 }}>
                   <CardThumb
-                    src={coverCandidate.card.images.small}
-                    previewSrc={coverCandidate.card.images.normal}
-                    alt={coverCandidate.card.name}
+                    src={coverCard.images.small}
+                    previewSrc={coverCard.images.normal}
+                    alt={coverCard.name}
                   />
                   <div>
-                    <div className="card-name">{coverCandidate.card.name}</div>
+                    <div className="card-name">{coverCard.name}</div>
                     <div className="card-meta">Portada elegida</div>
                   </div>
                   <button
                     type="button"
                     className="edition-link"
                     style={{ marginLeft: "auto" }}
-                    onClick={() => setCoverCandidate(null)}
+                    onClick={() => setCoverCard(null)}
                   >
                     Quitar
                   </button>
@@ -108,8 +115,8 @@ export function DecksPage() {
       {pickingCover && (
         <Modal title="Elegir carta de portada" onClose={() => setPickingCover(false)}>
           <CardIdentifySearch
-            onSelect={(candidate) => {
-              setCoverCandidate(candidate);
+            onSelect={(card) => {
+              setCoverCard(card);
               setPickingCover(false);
             }}
           />
@@ -133,7 +140,7 @@ export function DecksPage() {
         <p className="state-message">Todavía no tienes ningún mazo.</p>
       )}
 
-      {decksQuery.data && decksQuery.data.decks.length > 0 && (
+      {decksQuery.data && decksQuery.data.decks.length > 0 && viewMode === "list" && (
         <div className="candidate-list">
           {decksQuery.data.decks.map((deck) => {
             const coverImage = deck.commanderCard ?? deck.coverCard;
@@ -156,6 +163,24 @@ export function DecksPage() {
                   </div>
                 </div>
               </Link>
+            );
+          })}
+        </div>
+      )}
+
+      {decksQuery.data && decksQuery.data.decks.length > 0 && viewMode === "grid" && (
+        <div className="card-grid">
+          {decksQuery.data.decks.map((deck) => {
+            const coverImage = deck.commanderCard ?? deck.coverCard;
+            return (
+              <CardGridItem
+                key={deck.id}
+                to={`/decks/${deck.id}`}
+                image={coverImage?.images.small}
+                previewImage={coverImage?.images.normal}
+                name={deck.name}
+                colors={deck.commanderCard?.colorIdentity ?? []}
+              />
             );
           })}
         </div>

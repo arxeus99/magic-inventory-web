@@ -1,84 +1,83 @@
-import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
-import type { IdentifyCandidateDTO } from "../lib/api";
-import { apiClient } from "../lib/apiClient";
-import { formatEur } from "../lib/format";
+import { useEffect, useRef, useState } from "react";
+import type { CardDTO } from "../lib/api";
+import { useCardAutocomplete } from "../lib/useCardAutocomplete";
 import { CardThumb } from "./CardThumb";
 import { ColorPips } from "./ColorPips";
-import { ErrorState } from "./LoadingState";
-import { RarityBadge } from "./RarityBadge";
 import { SetIcon } from "./SetIcon";
 
-/** Buscador de carta por nombre reutilizable: escribe -> identifica -> elige un candidato. */
+/**
+ * Buscador de carta por nombre reutilizable: autocompleta en vivo mientras se
+ * escribe (en inglés o en cualquier otro idioma, p.ej. español — ver
+ * CardCatalogService.searchAndCache en el backend), y al pasar el ratón por una
+ * sugerencia muestra la imagen grande (CardThumb ya trae ese hover-preview).
+ */
 export function CardIdentifySearch({
   placeholder = "Nombre de la carta",
   onSelect,
 }: {
   placeholder?: string;
-  onSelect: (candidate: IdentifyCandidateDTO) => void;
+  onSelect: (card: CardDTO) => void;
 }) {
   const [text, setText] = useState("");
-  const [candidates, setCandidates] = useState<IdentifyCandidateDTO[]>([]);
-  const [searched, setSearched] = useState(false);
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const { cards, isFetching, debouncedText, active } = useCardAutocomplete(text);
 
-  const identifyMutation = useMutation({
-    mutationFn: (t: string) => apiClient.identifyCard({ ocrText: t }),
-    onSuccess: (result) => {
-      setCandidates(result.candidates);
-      setSearched(true);
-    },
-  });
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const showDropdown = open && active;
+
+  function selectCard(card: CardDTO) {
+    onSelect(card);
+    setText("");
+    setOpen(false);
+  }
 
   return (
-    <div>
-      <form
-        className="identify-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!text.trim()) return;
-          identifyMutation.mutate(text.trim());
+    <div className="card-autocomplete" ref={containerRef}>
+      <input
+        placeholder={placeholder}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          setOpen(true);
         }}
-      >
-        <input placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)} />
-        <button className="btn" type="submit" disabled={identifyMutation.isPending}>
-          {identifyMutation.isPending ? "Buscando…" : "Buscar"}
-        </button>
-      </form>
+        onFocus={() => setOpen(true)}
+      />
 
-      {identifyMutation.isError && <ErrorState message="No se pudo buscar la carta." />}
-      {searched && candidates.length === 0 && !identifyMutation.isPending && (
-        <p className="state-message">No encontramos ninguna carta parecida a "{text}".</p>
-      )}
-
-      {candidates.length > 0 && (
-        <div className="candidate-list">
-          {candidates.map((candidate) => (
+      {showDropdown && (
+        <div className="card-autocomplete__dropdown">
+          {isFetching && cards.length === 0 && (
+            <div className="card-meta" style={{ padding: "0.5rem" }}>
+              Buscando…
+            </div>
+          )}
+          {!isFetching && cards.length === 0 && (
+            <div className="card-meta" style={{ padding: "0.5rem" }}>
+              No encontramos ninguna carta parecida a "{debouncedText}".
+            </div>
+          )}
+          {cards.map((card) => (
             <button
-              key={candidate.card.id}
+              key={card.id}
               type="button"
-              className="candidate-card"
-              onClick={() => {
-                onSelect(candidate);
-                setCandidates([]);
-                setSearched(false);
-                setText("");
-              }}
+              className="card-autocomplete__item"
+              onClick={() => selectCard(card)}
             >
-              <CardThumb
-                src={candidate.card.images.small}
-                previewSrc={candidate.card.images.normal}
-                alt={candidate.card.name}
-              />
-              <div>
-                <div className="card-name">{candidate.card.name}</div>
+              <CardThumb src={card.images.small} previewSrc={card.images.normal} alt={card.name} />
+              <div style={{ minWidth: 0 }}>
+                <div className="card-name">{card.name}</div>
                 <div className="card-meta" style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                  <SetIcon setCode={candidate.card.setCode} title={candidate.card.setName} />
-                  {candidate.card.setName}
-                </div>
-                <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 4 }}>
-                  <RarityBadge rarity={candidate.card.rarity} />
-                  <ColorPips colors={candidate.card.colors} />
-                  <span className="card-meta">{formatEur(candidate.latestPrice?.eur)}</span>
+                  <SetIcon setCode={card.setCode} title={card.setName} />
+                  {card.setName} · <ColorPips colors={card.colors} />
                 </div>
               </div>
             </button>

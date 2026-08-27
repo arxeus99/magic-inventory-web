@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { CardGridItem } from "../components/CardGridItem";
 import { CardIdentifySearch } from "../components/CardIdentifySearch";
 import { CardThumb } from "../components/CardThumb";
 import { ColorPips } from "../components/ColorPips";
@@ -8,18 +9,33 @@ import { ErrorState, LoadingState } from "../components/LoadingState";
 import { Modal } from "../components/Modal";
 import { OwnershipPrompt } from "../components/OwnershipPrompt";
 import { SetIcon } from "../components/SetIcon";
-import type { DeckCardViewDTO, IdentifyCandidateDTO, PreconDiffResultDTO } from "../lib/api";
+import { ViewModeToggle } from "../components/ViewModeToggle";
+import type { CardDTO, DeckCardViewDTO, PreconDiffEntryDTO, PreconDiffResultDTO } from "../lib/api";
 import { apiClient } from "../lib/apiClient";
 import type { CardListNavState } from "../lib/cardListNav";
 import { primaryTypeLabel, TYPE_GROUP_ORDER } from "../lib/cardType";
 import { formatEur } from "../lib/format";
 import { useCollapsedTypeGroups } from "../lib/useCollapsedTypeGroups";
+import { useViewMode } from "../lib/useViewMode";
 
 const DECK_COLUMN_COUNT = 6;
 
+function groupByType(entries: PreconDiffEntryDTO[]) {
+  const byType = new Map<string, PreconDiffEntryDTO[]>();
+  for (const entry of entries) {
+    const label = primaryTypeLabel(entry.card?.typeLine);
+    if (!byType.has(label)) byType.set(label, []);
+    byType.get(label)!.push(entry);
+  }
+  return TYPE_GROUP_ORDER.filter((label) => byType.has(label)).map((label) => ({
+    label,
+    items: byType.get(label)!,
+  }));
+}
+
 type PendingAction =
-  | { type: "addCard"; candidate: IdentifyCandidateDTO }
-  | { type: "setCommander"; candidate: IdentifyCandidateDTO };
+  | { type: "addCard"; card: CardDTO }
+  | { type: "setCommander"; card: CardDTO };
 
 export function DeckDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -34,6 +50,7 @@ export function DeckDetailPage() {
   const [diffResult, setDiffResult] = useState<PreconDiffResultDTO | null>(null);
   const [showingDiff, setShowingDiff] = useState(false);
   const { collapsed, toggle: toggleGroup } = useCollapsedTypeGroups();
+  const { mode: viewMode, setMode: setViewMode } = useViewMode("deck-cards");
 
   const deckQuery = useQuery({
     queryKey: ["deck", deckId],
@@ -96,12 +113,14 @@ export function DeckDetailPage() {
     },
   });
 
-  async function handleCandidateSelected(type: PendingAction["type"], candidate: IdentifyCandidateDTO) {
-    const ownership = await apiClient.getCardOwnership(candidate.card.oracleId);
-    if (ownership.ownedQuantity > 0) {
-      performAction(type, candidate.card.id);
+  async function handleCandidateSelected(type: PendingAction["type"], card: CardDTO) {
+    const ownership = await apiClient.getCardOwnership(card.oracleId);
+    // Si ya la tienes, o ya está anotada en buscados, no hay nada que decidir —
+    // solo preguntamos qué hacer cuando la carta es totalmente nueva para el usuario.
+    if (ownership.ownedQuantity > 0 || ownership.wishlistQuantity > 0) {
+      performAction(type, card.id);
     } else {
-      setPendingAction({ type, candidate });
+      setPendingAction({ type, card });
     }
   }
 
@@ -114,7 +133,7 @@ export function DeckDetailPage() {
     if (!pendingAction) return;
     setResolving(true);
     try {
-      const cardId = pendingAction.candidate.card.id;
+      const cardId = pendingAction.card.id;
       if (resolution === "collection") {
         await apiClient.addInventoryItem({ cardId, quantity: 1 });
         queryClient.invalidateQueries({ queryKey: ["inventory"] });
@@ -319,11 +338,61 @@ export function DeckDetailPage() {
         </div>
       )}
 
-      <h2 style={{ fontSize: "1rem", marginBottom: 8 }}>Cartas del mazo</h2>
+      <h2 style={{ fontSize: "1rem", marginBottom: 8 }}>Añadir carta</h2>
+      <CardIdentifySearch onSelect={(candidate) => handleCandidateSelected("addCard", candidate)} />
+
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 10,
+          margin: "1.5rem 0 8px",
+        }}
+      >
+        <h2 style={{ fontSize: "1rem", margin: 0 }}>Cartas del mazo</h2>
+        <ViewModeToggle mode={viewMode} onChange={setViewMode} />
+      </div>
 
       {entries.length === 0 && <p className="state-message">Todavía no hay cartas en este mazo.</p>}
 
-      {entries.length > 0 && (
+      {entries.length > 0 && viewMode === "grid" && (
+        <div style={{ marginBottom: "1.25rem" }}>
+          {groups.map((group) => {
+            const isCollapsed = collapsed.has(group.label);
+            return (
+              <div key={group.label} style={{ marginBottom: "1rem" }}>
+                <button
+                  type="button"
+                  className="type-group-header__btn"
+                  style={{ padding: "0.4rem 0" }}
+                  onClick={() => toggleGroup(group.label)}
+                >
+                  <span className={`type-group-header__chevron${isCollapsed ? " collapsed" : ""}`}>▾</span>
+                  {group.label} · {group.items.length}
+                </button>
+                {!isCollapsed && (
+                  <div className="card-grid">
+                    {group.items.map((entry: DeckCardViewDTO) => (
+                      <CardGridItem
+                        key={entry.cardId}
+                        to={`/cards/${entry.cardId}`}
+                        state={listNavState}
+                        image={entry.card?.images.small}
+                        previewImage={entry.card?.images.normal}
+                        name={entry.card?.name ?? "—"}
+                        colors={entry.card?.colorIdentity ?? []}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {entries.length > 0 && viewMode === "list" && (
         <div className="card-surface" style={{ marginBottom: "1.25rem" }}>
           <table className="inventory-table">
             <thead>
@@ -426,12 +495,9 @@ export function DeckDetailPage() {
         </div>
       )}
 
-      <h2 style={{ fontSize: "1rem", marginBottom: 8 }}>Añadir carta</h2>
-      <CardIdentifySearch onSelect={(candidate) => handleCandidateSelected("addCard", candidate)} />
-
       {pendingAction && (
         <OwnershipPrompt
-          card={pendingAction.candidate.card}
+          card={pendingAction.card}
           busy={resolving}
           onAddToCollection={() => resolvePendingAction("collection")}
           onAddToWishlist={() => resolvePendingAction("wishlist")}
@@ -442,8 +508,8 @@ export function DeckDetailPage() {
       {pickingCover && (
         <Modal title="Elegir carta de portada" onClose={() => setPickingCover(false)}>
           <CardIdentifySearch
-            onSelect={(candidate) => {
-              setCoverMutation.mutate(candidate.card.id);
+            onSelect={(card) => {
+              setCoverMutation.mutate(card.id);
               setPickingCover(false);
             }}
           />
@@ -451,38 +517,59 @@ export function DeckDetailPage() {
       )}
 
       {showingDiff && diffResult && (
-        <Modal title={`Comparar con "${diffResult.preconDeckName}"`} onClose={() => setShowingDiff(false)}>
+        <Modal title={`Comparar con "${diffResult.preconDeckName}"`} onClose={() => setShowingDiff(false)} wide>
           {diffResult.missing.length === 0 && diffResult.extra.length === 0 ? (
             <p className="state-message">Este mazo es idéntico al precon original.</p>
           ) : (
-            <>
-              {diffResult.missing.length > 0 && (
-                <div style={{ marginBottom: "1.25rem" }}>
-                  <h3 style={{ fontSize: "0.95rem", marginBottom: 6 }}>Cartas que faltan del precon original</h3>
-                  <ul style={{ margin: 0, paddingLeft: "1.2rem" }}>
-                    {diffResult.missing.map((entry) => (
-                      <li key={entry.cardId} className="card-meta">
-                        {entry.name} — necesitas {entry.preconQuantity - entry.deckQuantity} más (tienes{" "}
-                        {entry.deckQuantity} de {entry.preconQuantity})
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              {diffResult.extra.length > 0 && (
-                <div>
-                  <h3 style={{ fontSize: "0.95rem", marginBottom: 6 }}>Cartas que hay que quitar</h3>
-                  <ul style={{ margin: 0, paddingLeft: "1.2rem" }}>
-                    {diffResult.extra.map((entry) => (
-                      <li key={entry.cardId} className="card-meta">
-                        {entry.name} — quita {entry.deckQuantity - entry.preconQuantity} (tienes {entry.deckQuantity},
-                        el precon lleva {entry.preconQuantity})
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </>
+            <div className="precon-diff-columns">
+              <div>
+                <h3 style={{ fontSize: "0.95rem", marginBottom: 8, color: "var(--danger)" }}>
+                  Quitar ({diffResult.extra.length})
+                </h3>
+                {diffResult.extra.length === 0 ? (
+                  <p className="state-message">No sobra ninguna carta.</p>
+                ) : (
+                  groupByType(diffResult.extra).map((group) => (
+                    <div key={group.label} className="precon-diff-group">
+                      <div className="precon-diff-group__label">{group.label}</div>
+                      {group.items.map((entry) => (
+                        <div key={entry.cardId} className="precon-diff-row">
+                          <CardThumb src={entry.card?.images.small} alt={entry.name} />
+                          <span className="card-name">{entry.name}</span>
+                          <span className="precon-diff-row__qty precon-diff-row__qty--remove">
+                            −{entry.deckQuantity - entry.preconQuantity}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div>
+                <h3 style={{ fontSize: "0.95rem", marginBottom: 8, color: "var(--success)" }}>
+                  Meter ({diffResult.missing.length})
+                </h3>
+                {diffResult.missing.length === 0 ? (
+                  <p className="state-message">No falta ninguna carta.</p>
+                ) : (
+                  groupByType(diffResult.missing).map((group) => (
+                    <div key={group.label} className="precon-diff-group">
+                      <div className="precon-diff-group__label">{group.label}</div>
+                      {group.items.map((entry) => (
+                        <div key={entry.cardId} className="precon-diff-row">
+                          <CardThumb src={entry.card?.images.small} alt={entry.name} />
+                          <span className="card-name">{entry.name}</span>
+                          <span className="precon-diff-row__qty precon-diff-row__qty--add">
+                            +{entry.preconQuantity - entry.deckQuantity}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
           )}
         </Modal>
       )}

@@ -324,6 +324,7 @@ export interface PreconDiffEntryDTO {
   name: string;
   preconQuantity: number;
   deckQuantity: number;
+  card: CardDTO | null;
 }
 
 export interface PreconDiffResultDTO {

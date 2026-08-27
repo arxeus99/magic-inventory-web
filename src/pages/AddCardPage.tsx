@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { CameraRecognition } from "../components/CameraCapture";
 import { CardThumb } from "../components/CardThumb";
@@ -12,6 +12,7 @@ import { SetIcon } from "../components/SetIcon";
 import { apiClient } from "../lib/apiClient";
 import type { IdentifyCandidateDTO, PriceSnapshotDTO, CardDTO } from "../lib/api";
 import { formatEur } from "../lib/format";
+import { useCardAutocomplete } from "../lib/useCardAutocomplete";
 
 // tesseract.js (el OCR que usa la cámara) pesa bastante — se carga solo cuando
 // hace falta, no cada vez que se abre "Agregar carta" escribiendo el nombre.
@@ -32,6 +33,20 @@ export function AddCardPage() {
   const [chosenCard, setChosenCard] = useState<CardDTO | null>(null);
   const [chosenPrice, setChosenPrice] = useState<PriceSnapshotDTO | null>(null);
   const [pickingEdition, setPickingEdition] = useState(false);
+
+  const [autocompleteOpen, setAutocompleteOpen] = useState(false);
+  const autocompleteRef = useRef<HTMLDivElement>(null);
+  const autocomplete = useCardAutocomplete(ocrText);
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (autocompleteRef.current && !autocompleteRef.current.contains(e.target as Node)) {
+        setAutocompleteOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   const [quantity, setQuantity] = useState(1);
   const [foil, setFoil] = useState(false);
@@ -115,11 +130,53 @@ export function AddCardPage() {
       )}
 
       <form className="identify-form" onSubmit={handleIdentifySubmit}>
-        <input
-          placeholder="p.ej. Lightning Bolt"
-          value={ocrText}
-          onChange={(e) => setOcrText(e.target.value)}
-        />
+        <div className="card-autocomplete" ref={autocompleteRef} style={{ flex: "1 1 200px" }}>
+          <input
+            placeholder="p.ej. Lightning Bolt"
+            value={ocrText}
+            onChange={(e) => {
+              setOcrText(e.target.value);
+              setAutocompleteOpen(true);
+            }}
+            onFocus={() => setAutocompleteOpen(true)}
+          />
+          {autocompleteOpen && autocomplete.active && (
+            <div className="card-autocomplete__dropdown">
+              {autocomplete.isFetching && autocomplete.cards.length === 0 && (
+                <div className="card-meta" style={{ padding: "0.5rem" }}>
+                  Buscando…
+                </div>
+              )}
+              {!autocomplete.isFetching && autocomplete.cards.length === 0 && (
+                <div className="card-meta" style={{ padding: "0.5rem" }}>
+                  No encontramos ninguna carta parecida a "{autocomplete.debouncedText}".
+                </div>
+              )}
+              {autocomplete.cards.map((card) => (
+                <button
+                  key={card.id}
+                  type="button"
+                  className="card-autocomplete__item"
+                  onClick={() => {
+                    setChosenCard(card);
+                    setChosenPrice(null);
+                    setOcrText(card.name);
+                    setAutocompleteOpen(false);
+                  }}
+                >
+                  <CardThumb src={card.images.small} previewSrc={card.images.normal} alt={card.name} />
+                  <div style={{ minWidth: 0 }}>
+                    <div className="card-name">{card.name}</div>
+                    <div className="card-meta" style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                      <SetIcon setCode={card.setCode} title={card.setName} />
+                      {card.setName} · <ColorPips colors={card.colors} />
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <input
           className="set-hint-input"
           placeholder="Set (opc.)"
