@@ -244,6 +244,10 @@ export class MagicInventoryApiClient {
     return this.request(`/decks/${deckId}/precon-diff`);
   }
 
+  getDeckTokens(deckId: string): Promise<{ tokens: CardDTO[] }> {
+    return this.request(`/decks/${deckId}/tokens`);
+  }
+
   // --- Mazos preconstruidos (Commander) ---
 
   searchPreconDecks(query: string): Promise<{ decks: PreconDeckSummaryDTO[] }> {

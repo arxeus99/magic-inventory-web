@@ -57,6 +57,11 @@ export function DeckDetailPage() {
     queryFn: () => apiClient.getDeck(deckId),
   });
 
+  const tokensQuery = useQuery({
+    queryKey: ["deck-tokens", deckId],
+    queryFn: () => apiClient.getDeckTokens(deckId),
+  });
+
   useEffect(() => {
     if (deckQuery.data) setNameDraft(deckQuery.data.deck.name);
   }, [deckQuery.data]);
@@ -338,6 +343,25 @@ export function DeckDetailPage() {
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      {tokensQuery.data && tokensQuery.data.tokens.length > 0 && (
+        <div style={{ marginBottom: "1.5rem" }}>
+          <h2 style={{ fontSize: "1rem", marginBottom: 8 }}>Tokens · {tokensQuery.data.tokens.length}</h2>
+          <p className="card-meta" style={{ margin: "0 0 8px" }}>
+            Fichas que las cartas de este mazo pueden crear durante la partida.
+          </p>
+          <div className="playtest-row">
+            {tokensQuery.data.tokens.map((token) => (
+              <div key={token.id} className="playtest-card">
+                <CardThumb src={token.images.small} previewSrc={token.images.normal} alt={token.name} />
+                <span className="card-meta" style={{ textAlign: "center" }}>
+                  {token.name}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

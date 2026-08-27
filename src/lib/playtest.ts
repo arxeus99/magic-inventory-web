@@ -71,6 +71,7 @@ export type PlaytestAction =
   | { type: "shuffleLibrary" }
   | { type: "lifeDelta"; amount: number }
   | { type: "nextTurn" }
+  | { type: "createToken"; card: CardDTO }
   | { type: "reset"; input: PlaytestDeckInput };
 
 /** Reducer puro: todo el estado de una partida de playtest vive en el navegador. */
@@ -146,6 +147,13 @@ export function playtestReducer(state: PlaytestState, action: PlaytestAction): P
           battlefield: state.zones.battlefield.map((c) => ({ ...c, tapped: false })),
         },
       };
+    }
+    case "createToken": {
+      const battlefield = [
+        ...state.zones.battlefield,
+        { instanceId: nextInstanceId(), card: action.card, tapped: false },
+      ];
+      return { ...state, zones: { ...state.zones, battlefield } };
     }
     case "reset":
       return createInitialState(action.input);

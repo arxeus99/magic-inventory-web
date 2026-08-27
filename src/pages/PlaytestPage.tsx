@@ -139,10 +139,12 @@ export function PlaytestPage() {
   const { id } = useParams<{ id: string }>();
   const deckId = id!;
   const deckQuery = useQuery({ queryKey: ["deck", deckId], queryFn: () => apiClient.getDeck(deckId) });
+  const tokensQuery = useQuery({ queryKey: ["deck-tokens", deckId], queryFn: () => apiClient.getDeckTokens(deckId) });
 
   const [state, setState] = useState<PlaytestState | null>(null);
   const [viewingLibrary, setViewingLibrary] = useState(false);
   const [viewingZone, setViewingZone] = useState<"graveyard" | "exile" | null>(null);
+  const [pickingToken, setPickingToken] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
 
   useEffect(() => {
@@ -211,6 +213,11 @@ export function PlaytestPage() {
           Playtest: {deckQuery.data.deck.name}
         </h1>
         <div style={{ display: "flex", gap: 8 }}>
+          {tokensQuery.data && tokensQuery.data.tokens.length > 0 && (
+            <button type="button" className="btn btn-secondary" onClick={() => setPickingToken(true)}>
+              Crear token
+            </button>
+          )}
           <button type="button" className="btn btn-secondary" onClick={() => setFullscreen((v) => !v)}>
             {fullscreen ? "Salir de pantalla completa" : "Pantalla completa"}
           </button>
@@ -353,6 +360,35 @@ export function PlaytestPage() {
           </div>
         )}
       </div>
+
+      {pickingToken && (
+        <Modal title="Crear token" onClose={() => setPickingToken(false)}>
+          <div className="playtest-row">
+            {(tokensQuery.data?.tokens ?? []).map((token) => (
+              <div key={token.id} className="playtest-card">
+                <CardThumb
+                  src={token.images.small}
+                  previewSrc={token.images.normal}
+                  alt={token.name}
+                  className="card-thumb card-thumb--playtest"
+                />
+                <div className="playtest-card__actions">
+                  <button
+                    type="button"
+                    className="edition-link"
+                    onClick={() => {
+                      dispatch({ type: "createToken", card: token });
+                      setPickingToken(false);
+                    }}
+                  >
+                    Crear
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Modal>
+      )}
 
       {viewingLibrary && (
         <Modal title="Mazo restante (de arriba a abajo)" onClose={() => setViewingLibrary(false)} wide>
