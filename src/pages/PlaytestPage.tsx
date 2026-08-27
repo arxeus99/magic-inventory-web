@@ -13,6 +13,9 @@ import { createInitialState, playtestReducer } from "../lib/playtest";
 
 const BATTLEFIELD_GROUP_ORDER = [...TYPE_GROUP_ORDER.filter((label) => label !== "Tierras"), "Tierras"];
 
+// Reverso oficial de Magic servido por Scryfall — mismo dominio que el resto de imágenes de carta de la app.
+const CARD_BACK_URL = "https://cards.scryfall.io/back.png";
+
 function buildDeckInput(deck: DeckDetailDTO): PlaytestDeckInput {
   return {
     entries: deck.entries,
@@ -68,22 +71,26 @@ function CardTile({
 }
 
 function LibraryPile({ count, onDraw, onView }: { count: number; onDraw: () => void; onView: () => void }) {
+  if (count === 0) {
+    return (
+      <div className="playtest-pile">
+        <span className="playtest-pile__label">Mazo</span>
+        <span className="playtest-card-back playtest-card-back--empty" />
+      </div>
+    );
+  }
   return (
     <div className="playtest-pile">
       <span className="playtest-pile__label">Mazo</span>
-      <span
-        className={`playtest-card-back${count === 0 ? " playtest-card-back--empty" : ""}`}
-        onClick={count > 0 ? onDraw : undefined}
-        title={count > 0 ? "Robar 1" : "El mazo está vacío"}
-      >
-        <span className="playtest-card-back__emblem" />
+      <span className="playtest-card-back" onClick={onDraw} title="Robar 1">
+        <img src={CARD_BACK_URL} alt="Reverso del mazo" className="playtest-card-back__img" />
         <span className="playtest-card-back__count">{count}</span>
       </span>
       <div className="playtest-card__actions">
-        <button type="button" className="edition-link" onClick={onDraw} disabled={count === 0}>
+        <button type="button" className="edition-link" onClick={onDraw}>
           Robar 1
         </button>
-        <button type="button" className="edition-link" onClick={onView} disabled={count === 0}>
+        <button type="button" className="edition-link" onClick={onView}>
           Ver mazo
         </button>
       </div>
