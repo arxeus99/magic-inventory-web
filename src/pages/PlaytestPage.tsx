@@ -70,7 +70,21 @@ function CardTile({
   );
 }
 
-function LibraryPile({ count, onDraw, onView }: { count: number; onDraw: () => void; onView: () => void }) {
+function LibraryPile({
+  count,
+  onDraw,
+  onView,
+  lookCount,
+  onLookCountChange,
+  onLook,
+}: {
+  count: number;
+  onDraw: () => void;
+  onView: () => void;
+  lookCount: number;
+  onLookCountChange: (n: number) => void;
+  onLook: () => void;
+}) {
   if (count === 0) {
     return (
       <div className="playtest-pile">
@@ -92,6 +106,19 @@ function LibraryPile({ count, onDraw, onView }: { count: number; onDraw: () => v
         </button>
         <button type="button" className="edition-link" onClick={onView}>
           Ver mazo
+        </button>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+        <input
+          type="number"
+          min={1}
+          max={count}
+          value={lookCount}
+          onChange={(e) => onLookCountChange(Number(e.target.value))}
+          style={{ width: 44, padding: "2px 4px", textAlign: "center" }}
+        />
+        <button type="button" className="edition-link" onClick={onLook}>
+          Mirar
         </button>
       </div>
     </div>
@@ -146,6 +173,9 @@ export function PlaytestPage() {
   const [viewingZone, setViewingZone] = useState<"graveyard" | "exile" | null>(null);
   const [pickingToken, setPickingToken] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [lookCount, setLookCount] = useState(3);
+  const [peeking, setPeeking] = useState<CardInstance[] | null>(null);
+  const [lookDecisions, setLookDecisions] = useState<Record<string, "top" | "bottom" | "graveyard">>({});
 
   useEffect(() => {
     if (deckQuery.data && !state) {
@@ -300,6 +330,13 @@ export function PlaytestPage() {
           count={state.zones.library.length}
           onDraw={() => dispatch({ type: "draw" })}
           onView={() => setViewingLibrary(true)}
+          lookCount={lookCount}
+          onLookCountChange={setLookCount}
+          onLook={() => {
+            const n = Math.max(1, Math.min(lookCount, state.zones.library.length));
+            setPeeking(state.zones.library.slice(0, n));
+            setLookDecisions({});
+          }}
         />
 
         {isCommanderDeck &&
@@ -386,6 +423,68 @@ export function PlaytestPage() {
                 </div>
               </div>
             ))}
+          </div>
+        </Modal>
+      )}
+
+      {peeking && (
+        <Modal title={`Mirar ${peeking.length} carta(s) arriba del mazo`} onClose={() => setPeeking(null)} wide>
+          <div className="playtest-row">
+            {peeking.map((instance) => {
+              const decision = lookDecisions[instance.instanceId] ?? "top";
+              function setDecision(value: "top" | "bottom" | "graveyard") {
+                setLookDecisions((prev) => ({ ...prev, [instance.instanceId]: value }));
+              }
+              return (
+                <div key={instance.instanceId} className="playtest-card">
+                  <CardThumb
+                    src={instance.card.images.small}
+                    previewSrc={instance.card.images.normal}
+                    alt={instance.card.name}
+                    className="card-thumb card-thumb--playtest"
+                  />
+                  <div className="playtest-card__actions">
+                    <button
+                      type="button"
+                      className={`edition-link${decision === "top" ? " active" : ""}`}
+                      onClick={() => setDecision("top")}
+                    >
+                      Arriba
+                    </button>
+                    <button
+                      type="button"
+                      className={`edition-link${decision === "bottom" ? " active" : ""}`}
+                      onClick={() => setDecision("bottom")}
+                    >
+                      Al fondo
+                    </button>
+                    <button
+                      type="button"
+                      className={`edition-link${decision === "graveyard" ? " active" : ""}`}
+                      onClick={() => setDecision("graveyard")}
+                    >
+                      Cementerio
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div style={{ marginTop: "1rem", display: "flex", justifyContent: "flex-end" }}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                dispatch({
+                  type: "resolveLookAtTop",
+                  peekedIds: peeking.map((c) => c.instanceId),
+                  decisions: lookDecisions,
+                });
+                setPeeking(null);
+              }}
+            >
+              Confirmar
+            </button>
           </div>
         </Modal>
       )}

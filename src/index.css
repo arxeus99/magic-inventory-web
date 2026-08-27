@@ -1318,6 +1318,11 @@ textarea {
   text-decoration: underline;
 }
 
+.edition-link.active {
+  text-decoration: underline;
+  font-weight: 700;
+}
+
 /* ---------- Camera capture ---------- */
 
 .camera-capture {

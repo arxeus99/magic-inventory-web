@@ -72,6 +72,11 @@ export type PlaytestAction =
   | { type: "lifeDelta"; amount: number }
   | { type: "nextTurn" }
   | { type: "createToken"; card: CardDTO }
+  | {
+      type: "resolveLookAtTop";
+      peekedIds: string[];
+      decisions: Record<string, "top" | "bottom" | "graveyard">;
+    }
   | { type: "reset"; input: PlaytestDeckInput };
 
 /** Reducer puro: todo el estado de una partida de playtest vive en el navegador. */
@@ -154,6 +159,24 @@ export function playtestReducer(state: PlaytestState, action: PlaytestAction): P
         { instanceId: nextInstanceId(), card: action.card, tapped: false },
       ];
       return { ...state, zones: { ...state.zones, battlefield } };
+    }
+    case "resolveLookAtTop": {
+      const peekedSet = new Set(action.peekedIds);
+      const peekedInOrder = action.peekedIds
+        .map((id) => state.zones.library.find((c) => c.instanceId === id))
+        .filter((c): c is CardInstance => c !== undefined);
+      const rest = state.zones.library.filter((c) => !peekedSet.has(c.instanceId));
+      const keepOnTop = peekedInOrder.filter((c) => (action.decisions[c.instanceId] ?? "top") === "top");
+      const toBottom = peekedInOrder.filter((c) => action.decisions[c.instanceId] === "bottom");
+      const toGraveyard = peekedInOrder.filter((c) => action.decisions[c.instanceId] === "graveyard");
+      return {
+        ...state,
+        zones: {
+          ...state.zones,
+          library: [...keepOnTop, ...rest, ...toBottom],
+          graveyard: [...state.zones.graveyard, ...toGraveyard],
+        },
+      };
     }
     case "reset":
       return createInitialState(action.input);
