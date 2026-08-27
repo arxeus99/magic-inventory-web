@@ -10,6 +10,9 @@ export interface CardInstance {
   plusOneCounters: number;
   /** Contadores genéricos (de números "sin más" — lealtad, veneno, carga, lo que sea). */
   genericCounters: number;
+  /** Posición libre en el campo de batalla, en % del contenedor. Solo tiene sentido ahí. */
+  x?: number;
+  y?: number;
 }
 
 export interface PlaytestState {
@@ -44,6 +47,12 @@ function newInstance(card: CardDTO): CardInstance {
   return { instanceId: nextInstanceId(), card, tapped: false, plusOneCounters: 0, genericCounters: 0 };
 }
 
+/** Posición de respaldo cuando una carta entra al campo sin coordenadas explícitas (botones, no arrastre): en cascada para no apilarlas todas en el mismo punto. */
+function cascadePosition(battlefieldSize: number): { x: number; y: number } {
+  const p = 4 + ((battlefieldSize * 9) % 70);
+  return { x: p, y: p };
+}
+
 function buildLibrary(entries: PlaytestDeckInput["entries"]): CardInstance[] {
   const cards: CardInstance[] = [];
   for (const entry of entries) {
@@ -70,8 +79,8 @@ export function createInitialState(input: PlaytestDeckInput): PlaytestState {
 export type PlaytestAction =
   | { type: "draw"; count?: number }
   | { type: "mulligan" }
-  | { type: "move"; instanceId: string; from: ZoneName; to: ZoneName; toTop?: boolean }
-  | { type: "playWithMana"; instanceId: string; from: ZoneName; tapInstanceIds: string[] }
+  | { type: "move"; instanceId: string; from: ZoneName; to: ZoneName; toTop?: boolean; position?: { x: number; y: number } }
+  | { type: "playWithMana"; instanceId: string; from: ZoneName; tapInstanceIds: string[]; position?: { x: number; y: number } }
   | { type: "toggleTap"; instanceId: string }
   | { type: "untapAll" }
   | { type: "shuffleLibrary" }
@@ -79,6 +88,7 @@ export type PlaytestAction =
   | { type: "nextTurn" }
   | { type: "createToken"; card: CardDTO }
   | { type: "adjustCounter"; instanceId: string; kind: "plusOne" | "generic"; delta: number }
+  | { type: "reposition"; instanceId: string; x: number; y: number }
   | {
       type: "resolveLookAtTop";
       peekedIds: string[];
@@ -108,13 +118,19 @@ export function playtestReducer(state: PlaytestState, action: PlaytestAction): P
       const newSource = [...source.slice(0, idx), ...source.slice(idx + 1)];
       const dest = [...state.zones[action.to]];
       // Al entrar al campo, a la mano o al mando, la carta llega siempre enderezada.
-      // Y al salir del campo de batalla, sus contadores desaparecen (regla real de Magic).
-      const movedCard = {
+      // Y al salir del campo de batalla, sus contadores (y su posición libre) desaparecen (regla real de Magic).
+      const enteringBattlefield = action.to === "battlefield";
+      const battlefieldPosition = enteringBattlefield
+        ? (action.position ?? cascadePosition(state.zones.battlefield.length))
+        : undefined;
+      const movedCard: CardInstance = {
         ...card,
         tapped:
           action.to === "battlefield" || action.to === "hand" || action.to === "command" ? false : card.tapped,
         plusOneCounters: action.from === "battlefield" ? 0 : card.plusOneCounters,
         genericCounters: action.from === "battlefield" ? 0 : card.genericCounters,
+        x: battlefieldPosition?.x,
+        y: battlefieldPosition?.y,
       };
       if (action.to === "library" && action.toTop) {
         dest.unshift(movedCard);
@@ -133,7 +149,8 @@ export function playtestReducer(state: PlaytestState, action: PlaytestAction): P
       const battlefield = state.zones.battlefield.map((c) =>
         tapSet.has(c.instanceId) ? { ...c, tapped: true } : c,
       );
-      battlefield.push({ ...card, tapped: false });
+      const position = action.position ?? cascadePosition(state.zones.battlefield.length);
+      battlefield.push({ ...card, tapped: false, x: position.x, y: position.y });
       return { ...state, zones: { ...state.zones, [action.from]: newSource, battlefield } };
     }
     case "toggleTap": {
@@ -165,13 +182,20 @@ export function playtestReducer(state: PlaytestState, action: PlaytestAction): P
       };
     }
     case "createToken": {
-      const battlefield = [...state.zones.battlefield, newInstance(action.card)];
+      const position = cascadePosition(state.zones.battlefield.length);
+      const battlefield = [...state.zones.battlefield, { ...newInstance(action.card), ...position }];
       return { ...state, zones: { ...state.zones, battlefield } };
     }
     case "adjustCounter": {
       const key = action.kind === "plusOne" ? "plusOneCounters" : "genericCounters";
       const battlefield = state.zones.battlefield.map((c) =>
         c.instanceId === action.instanceId ? { ...c, [key]: Math.max(0, c[key] + action.delta) } : c,
+      );
+      return { ...state, zones: { ...state.zones, battlefield } };
+    }
+    case "reposition": {
+      const battlefield = state.zones.battlefield.map((c) =>
+        c.instanceId === action.instanceId ? { ...c, x: action.x, y: action.y } : c,
       );
       return { ...state, zones: { ...state.zones, battlefield } };
     }

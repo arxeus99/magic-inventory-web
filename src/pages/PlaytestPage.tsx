@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import type { CSSProperties, DragEvent } from "react";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { CardThumb } from "../components/CardThumb";
@@ -6,12 +7,9 @@ import { ErrorState, LoadingState } from "../components/LoadingState";
 import { Modal } from "../components/Modal";
 import type { CardDTO, DeckDetailDTO } from "../lib/api";
 import { apiClient } from "../lib/apiClient";
-import { primaryTypeLabel, TYPE_GROUP_ORDER } from "../lib/cardType";
 import { isFreeToPlay, landProducedColors, parseManaCost, selectLandsForCost } from "../lib/mana";
 import type { CardInstance, PlaytestAction, PlaytestDeckInput, PlaytestState, ZoneName } from "../lib/playtest";
 import { createInitialState, playtestReducer } from "../lib/playtest";
-
-const BATTLEFIELD_GROUP_ORDER = [...TYPE_GROUP_ORDER.filter((label) => label !== "Tierras"), "Tierras"];
 
 // Reverso oficial de Magic servido por Scryfall — mismo dominio que el resto de imágenes de carta de la app.
 const CARD_BACK_URL = "https://cards.scryfall.io/back.png";
@@ -24,17 +22,27 @@ function buildDeckInput(deck: DeckDetailDTO): PlaytestDeckInput {
   };
 }
 
-function groupBattlefield(instances: CardInstance[]) {
-  const byLabel = new Map<string, CardInstance[]>();
-  for (const instance of instances) {
-    const label = primaryTypeLabel(instance.card.typeLine);
-    if (!byLabel.has(label)) byLabel.set(label, []);
-    byLabel.get(label)!.push(instance);
+interface DragPayload {
+  instanceId: string;
+  from: ZoneName;
+}
+
+function readDragPayload(e: DragEvent): DragPayload | null {
+  try {
+    const raw = e.dataTransfer.getData("text/plain");
+    if (!raw) return null;
+    return JSON.parse(raw) as DragPayload;
+  } catch {
+    return null;
   }
-  return BATTLEFIELD_GROUP_ORDER.filter((label) => byLabel.has(label)).map((label) => ({
-    label,
-    items: byLabel.get(label)!,
-  }));
+}
+
+function allowDrop(e: DragEvent) {
+  e.preventDefault();
+}
+
+function clampPercent(v: number): number {
+  return Math.min(94, Math.max(0, v));
 }
 
 function CounterRow({
@@ -65,18 +73,34 @@ function CardTile({
   instance,
   actions,
   onClickThumb,
+  onDoubleClickThumb,
   onAdjustCounter,
+  draggableFrom,
+  style,
 }: {
   instance: CardInstance;
   actions: { label: string; onClick: () => void }[];
   onClickThumb?: () => void;
+  onDoubleClickThumb?: () => void;
   onAdjustCounter?: (kind: "plusOne" | "generic", delta: number) => void;
+  draggableFrom?: ZoneName;
+  style?: CSSProperties;
 }) {
   return (
-    <div className="playtest-card">
+    <div
+      className="playtest-card"
+      style={style}
+      draggable={!!draggableFrom}
+      onDragStart={
+        draggableFrom
+          ? (e) => e.dataTransfer.setData("text/plain", JSON.stringify({ instanceId: instance.instanceId, from: draggableFrom }))
+          : undefined
+      }
+    >
       <span
         className={`playtest-card__thumb-wrap${instance.tapped ? " playtest-card__thumb-wrap--tapped" : ""}`}
         onClick={onClickThumb}
+        onDoubleClick={onDoubleClickThumb}
       >
         <CardThumb
           src={instance.card.images.small}
@@ -231,8 +255,39 @@ export function PlaytestPage() {
   if (deckQuery.isError || !deckQuery.data) return <ErrorState message="No se pudo cargar el mazo." />;
   if (!state) return <LoadingState label="Barajando…" />;
 
-  function move(instanceId: string, from: ZoneName, to: ZoneName, toTop = false) {
-    dispatch({ type: "move", instanceId, from, to, toTop });
+  function move(instanceId: string, from: ZoneName, to: ZoneName, toTop = false, position?: { x: number; y: number }) {
+    dispatch({ type: "move", instanceId, from, to, toTop, position });
+  }
+
+  function dropOnZone(e: DragEvent, to: ZoneName, toTop = false) {
+    e.preventDefault();
+    const payload = readDragPayload(e);
+    if (!payload || payload.from === to) return;
+    move(payload.instanceId, payload.from, to, toTop);
+  }
+
+  function dropOnBattlefield(e: DragEvent) {
+    e.preventDefault();
+    const payload = readDragPayload(e);
+    if (!payload) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = clampPercent(((e.clientX - rect.left) / rect.width) * 100);
+    const y = clampPercent(((e.clientY - rect.top) / rect.height) * 100);
+    if (payload.from === "battlefield") {
+      dispatch({ type: "reposition", instanceId: payload.instanceId, x, y });
+    } else {
+      move(payload.instanceId, payload.from, "battlefield", false, { x, y });
+    }
+  }
+
+  /** Doble click en una tierra de la mano: se juega sola, sin comprobar maná. Cualquier otra carta pasa por handlePlay. */
+  function handleHandDoubleClick(instance: CardInstance) {
+    const isLand = (instance.card.typeLine ?? "").includes("Land");
+    if (isLand) {
+      move(instance.instanceId, "hand", "battlefield", false, { x: 4, y: 4 });
+    } else {
+      handlePlay(instance, "hand");
+    }
   }
 
   /**
@@ -264,7 +319,6 @@ export function PlaytestPage() {
   }
 
   const zoneModalInstances = viewingZone ? state.zones[viewingZone] : [];
-  const battlefieldGroups = groupBattlefield(state.zones.battlefield);
   const graveyardTop = state.zones.graveyard[state.zones.graveyard.length - 1];
   const exileTop = state.zones.exile[state.zones.exile.length - 1];
   const commander = state.zones.command[0];
@@ -336,36 +390,31 @@ export function PlaytestPage() {
 
       <div className="card-surface" style={{ padding: "0.75rem", marginBottom: "1rem" }}>
         <h2 style={{ fontSize: "0.85rem", margin: "0 0 8px" }}>Campo de batalla · {state.zones.battlefield.length}</h2>
-        {state.zones.battlefield.length === 0 ? (
-          <p className="state-message" style={{ margin: 0 }}>
-            Todavía no has jugado ninguna carta.
-          </p>
-        ) : (
-          battlefieldGroups.map((group) => (
-            <div key={group.label} className="playtest-subzone">
-              <div className="playtest-subzone__label">
-                {group.label} · {group.items.length}
-              </div>
-              <div className="playtest-row">
-                {group.items.map((instance) => (
-                  <CardTile
-                    key={instance.instanceId}
-                    instance={instance}
-                    onClickThumb={() => dispatch({ type: "toggleTap", instanceId: instance.instanceId })}
-                    onAdjustCounter={(kind, delta) =>
-                      dispatch({ type: "adjustCounter", instanceId: instance.instanceId, kind, delta })
-                    }
-                    actions={[
-                      { label: "Mano", onClick: () => move(instance.instanceId, "battlefield", "hand") },
-                      { label: "Cementerio", onClick: () => move(instance.instanceId, "battlefield", "graveyard") },
-                      { label: "Exilio", onClick: () => move(instance.instanceId, "battlefield", "exile") },
-                    ]}
-                  />
-                ))}
-              </div>
-            </div>
-          ))
-        )}
+        <div className="playtest-battlefield-free" onDragOver={allowDrop} onDrop={dropOnBattlefield}>
+          {state.zones.battlefield.length === 0 && (
+            <p className="state-message" style={{ margin: 0 }}>
+              Todavía no has jugado ninguna carta. Arrastra una carta aquí, o haz doble click en una tierra de tu
+              mano.
+            </p>
+          )}
+          {state.zones.battlefield.map((instance) => (
+            <CardTile
+              key={instance.instanceId}
+              instance={instance}
+              draggableFrom="battlefield"
+              style={{ position: "absolute", left: `${instance.x ?? 4}%`, top: `${instance.y ?? 4}%` }}
+              onClickThumb={() => dispatch({ type: "toggleTap", instanceId: instance.instanceId })}
+              onAdjustCounter={(kind, delta) =>
+                dispatch({ type: "adjustCounter", instanceId: instance.instanceId, kind, delta })
+              }
+              actions={[
+                { label: "Mano", onClick: () => move(instance.instanceId, "battlefield", "hand") },
+                { label: "Cementerio", onClick: () => move(instance.instanceId, "battlefield", "graveyard") },
+                { label: "Exilio", onClick: () => move(instance.instanceId, "battlefield", "exile") },
+              ]}
+            />
+          ))}
+        </div>
       </div>
 
       <div className="playtest-hand-and-piles">
@@ -376,11 +425,17 @@ export function PlaytestPage() {
               No tienes cartas en la mano.
             </p>
           ) : (
-            <div className="playtest-row playtest-hand-row">
+            <div
+              className="playtest-row playtest-hand-row"
+              onDragOver={allowDrop}
+              onDrop={(e) => dropOnZone(e, "hand")}
+            >
               {state.zones.hand.map((instance) => (
                 <CardTile
                   key={instance.instanceId}
                   instance={instance}
+                  draggableFrom="hand"
+                  onDoubleClickThumb={() => handleHandDoubleClick(instance)}
                   actions={[
                     { label: "Jugar", onClick: () => handlePlay(instance, "hand") },
                     { label: "Descartar", onClick: () => move(instance.instanceId, "hand", "graveyard") },
@@ -393,18 +448,20 @@ export function PlaytestPage() {
         </div>
 
         <div className="playtest-piles-row">
-          <LibraryPile
-            count={state.zones.library.length}
-            onDraw={() => dispatch({ type: "draw" })}
-            onView={() => setViewingLibrary(true)}
-            lookCount={lookCount}
-            onLookCountChange={setLookCount}
-            onLook={() => {
-              const n = Math.max(1, Math.min(lookCount, state.zones.library.length));
-              setPeeking(state.zones.library.slice(0, n));
-              setLookDecisions({});
-            }}
-          />
+          <div onDragOver={allowDrop} onDrop={(e) => dropOnZone(e, "library", true)}>
+            <LibraryPile
+              count={state.zones.library.length}
+              onDraw={() => dispatch({ type: "draw" })}
+              onView={() => setViewingLibrary(true)}
+              lookCount={lookCount}
+              onLookCountChange={setLookCount}
+              onLook={() => {
+                const n = Math.max(1, Math.min(lookCount, state.zones.library.length));
+                setPeeking(state.zones.library.slice(0, n));
+                setLookDecisions({});
+              }}
+            />
+          </div>
 
           {isCommanderDeck &&
             (commander ? (
@@ -412,6 +469,7 @@ export function PlaytestPage() {
                 <span className="playtest-pile__label">Mando</span>
                 <CardTile
                   instance={commander}
+                  draggableFrom="command"
                   actions={[{ label: "Lanzar", onClick: () => handlePlay(commander, "command") }]}
                 />
               </div>
@@ -419,27 +477,31 @@ export function PlaytestPage() {
               <EmptyPile label="Mando" />
             ))}
 
-          {graveyardTop ? (
-            <FaceUpPile
-              label="Cementerio"
-              topCard={graveyardTop.card}
-              count={state.zones.graveyard.length}
-              onView={() => setViewingZone("graveyard")}
-            />
-          ) : (
-            <EmptyPile label="Cementerio" />
-          )}
+          <div onDragOver={allowDrop} onDrop={(e) => dropOnZone(e, "graveyard")}>
+            {graveyardTop ? (
+              <FaceUpPile
+                label="Cementerio"
+                topCard={graveyardTop.card}
+                count={state.zones.graveyard.length}
+                onView={() => setViewingZone("graveyard")}
+              />
+            ) : (
+              <EmptyPile label="Cementerio" />
+            )}
+          </div>
 
-          {exileTop ? (
-            <FaceUpPile
-              label="Exilio"
-              topCard={exileTop.card}
-              count={state.zones.exile.length}
-              onView={() => setViewingZone("exile")}
-            />
-          ) : (
-            <EmptyPile label="Exilio" />
-          )}
+          <div onDragOver={allowDrop} onDrop={(e) => dropOnZone(e, "exile")}>
+            {exileTop ? (
+              <FaceUpPile
+                label="Exilio"
+                topCard={exileTop.card}
+                count={state.zones.exile.length}
+                onView={() => setViewingZone("exile")}
+              />
+            ) : (
+              <EmptyPile label="Exilio" />
+            )}
+          </div>
         </div>
       </div>
 
@@ -541,6 +603,7 @@ export function PlaytestPage() {
               <CardTile
                 key={instance.instanceId}
                 instance={instance}
+                draggableFrom="library"
                 actions={[{ label: "A la mano", onClick: () => move(instance.instanceId, "library", "hand") }]}
               />
             ))}
@@ -559,6 +622,7 @@ export function PlaytestPage() {
               <CardTile
                 key={instance.instanceId}
                 instance={instance}
+                draggableFrom={viewingZone}
                 actions={[
                   { label: "Mano", onClick: () => move(instance.instanceId, viewingZone, "hand") },
                   { label: "Campo", onClick: () => move(instance.instanceId, viewingZone, "battlefield") },

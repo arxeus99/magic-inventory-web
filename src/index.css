@@ -713,19 +713,21 @@ textarea {
   font-weight: 700;
 }
 
-.playtest-subzone + .playtest-subzone {
-  margin-top: 0.75rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--border);
+.playtest-battlefield-free {
+  position: relative;
+  min-height: 380px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.5rem;
 }
 
-.playtest-subzone__label {
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-faint);
-  margin-bottom: 0.4rem;
+.playtest-battlefield-free .playtest-card {
+  position: absolute;
+  cursor: grab;
+}
+
+.playtest-battlefield-free .playtest-card:active {
+  cursor: grabbing;
 }
 
 .playtest-hand-and-piles {
