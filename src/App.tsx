@@ -12,6 +12,7 @@ const AddCardPage = lazy(() => import("./pages/AddCardPage").then((m) => ({ defa
 const CardDetailPage = lazy(() => import("./pages/CardDetailPage").then((m) => ({ default: m.CardDetailPage })));
 const DecksPage = lazy(() => import("./pages/DecksPage").then((m) => ({ default: m.DecksPage })));
 const DeckDetailPage = lazy(() => import("./pages/DeckDetailPage").then((m) => ({ default: m.DeckDetailPage })));
+const PlaytestPage = lazy(() => import("./pages/PlaytestPage").then((m) => ({ default: m.PlaytestPage })));
 const WishlistPage = lazy(() => import("./pages/WishlistPage").then((m) => ({ default: m.WishlistPage })));
 const AdminPage = lazy(() => import("./pages/AdminPage").then((m) => ({ default: m.AdminPage })));
 const LoginPage = lazy(() => import("./pages/LoginPage").then((m) => ({ default: m.LoginPage })));
@@ -51,6 +52,7 @@ export default function App() {
           <Route path="cards/:id" element={<CardDetailPage />} />
           <Route path="decks" element={<DecksPage />} />
           <Route path="decks/:id" element={<DeckDetailPage />} />
+          <Route path="decks/:id/playtest" element={<PlaytestPage />} />
           <Route path="wishlist" element={<WishlistPage />} />
           <Route
             path="admin"

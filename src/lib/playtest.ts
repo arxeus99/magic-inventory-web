@@ -1,0 +1,133 @@
+import type { CardDTO } from "./api";
+
+export type ZoneName = "library" | "hand" | "battlefield" | "graveyard" | "exile" | "command";
+
+export interface CardInstance {
+  instanceId: string;
+  card: CardDTO;
+  tapped: boolean;
+}
+
+export interface PlaytestState {
+  zones: Record<ZoneName, CardInstance[]>;
+  life: number;
+  turn: number;
+  mulligans: number;
+}
+
+export interface PlaytestDeckInput {
+  entries: { card: CardDTO | null; quantity: number }[];
+  commanderCard: CardDTO | null;
+  startingLife: number;
+}
+
+function shuffle<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+let instanceCounter = 0;
+function nextInstanceId(): string {
+  instanceCounter += 1;
+  return `inst-${instanceCounter}`;
+}
+
+function buildLibrary(entries: PlaytestDeckInput["entries"]): CardInstance[] {
+  const cards: CardInstance[] = [];
+  for (const entry of entries) {
+    if (!entry.card) continue;
+    for (let i = 0; i < entry.quantity; i++) {
+      cards.push({ instanceId: nextInstanceId(), card: entry.card, tapped: false });
+    }
+  }
+  return shuffle(cards);
+}
+
+export function createInitialState(input: PlaytestDeckInput): PlaytestState {
+  const library = buildLibrary(input.entries);
+  const hand = library.splice(0, Math.min(7, library.length));
+  const command: CardInstance[] = input.commanderCard
+    ? [{ instanceId: nextInstanceId(), card: input.commanderCard, tapped: false }]
+    : [];
+  return {
+    zones: { library, hand, battlefield: [], graveyard: [], exile: [], command },
+    life: input.startingLife,
+    turn: 1,
+    mulligans: 0,
+  };
+}
+
+export type PlaytestAction =
+  | { type: "draw"; count?: number }
+  | { type: "mulligan" }
+  | { type: "move"; instanceId: string; from: ZoneName; to: ZoneName; toTop?: boolean }
+  | { type: "toggleTap"; instanceId: string }
+  | { type: "untapAll" }
+  | { type: "shuffleLibrary" }
+  | { type: "lifeDelta"; amount: number }
+  | { type: "nextTurn" }
+  | { type: "reset"; input: PlaytestDeckInput };
+
+/** Reducer puro: todo el estado de una partida de playtest vive en el navegador. */
+export function playtestReducer(state: PlaytestState, action: PlaytestAction): PlaytestState {
+  switch (action.type) {
+    case "draw": {
+      const count = action.count ?? 1;
+      const library = [...state.zones.library];
+      const drawn = library.splice(0, count);
+      return { ...state, zones: { ...state.zones, library, hand: [...state.zones.hand, ...drawn] } };
+    }
+    case "mulligan": {
+      const library = shuffle([...state.zones.library, ...state.zones.hand]);
+      const hand = library.splice(0, Math.min(7, library.length));
+      return { ...state, zones: { ...state.zones, library, hand }, mulligans: state.mulligans + 1 };
+    }
+    case "move": {
+      const source = state.zones[action.from];
+      const idx = source.findIndex((c) => c.instanceId === action.instanceId);
+      if (idx === -1) return state;
+      const card = source[idx];
+      const newSource = [...source.slice(0, idx), ...source.slice(idx + 1)];
+      const dest = [...state.zones[action.to]];
+      // Al entrar al campo, a la mano o al mando, la carta llega siempre enderezada.
+      const movedCard =
+        action.to === "battlefield" || action.to === "hand" || action.to === "command"
+          ? { ...card, tapped: false }
+          : card;
+      if (action.to === "library" && action.toTop) {
+        dest.unshift(movedCard);
+      } else {
+        dest.push(movedCard);
+      }
+      return { ...state, zones: { ...state.zones, [action.from]: newSource, [action.to]: dest } };
+    }
+    case "toggleTap": {
+      const battlefield = state.zones.battlefield.map((c) =>
+        c.instanceId === action.instanceId ? { ...c, tapped: !c.tapped } : c,
+      );
+      return { ...state, zones: { ...state.zones, battlefield } };
+    }
+    case "untapAll": {
+      const battlefield = state.zones.battlefield.map((c) => ({ ...c, tapped: false }));
+      return { ...state, zones: { ...state.zones, battlefield } };
+    }
+    case "shuffleLibrary":
+      return { ...state, zones: { ...state.zones, library: shuffle(state.zones.library) } };
+    case "lifeDelta":
+      return { ...state, life: state.life + action.amount };
+    case "nextTurn":
+      return {
+        ...state,
+        turn: state.turn + 1,
+        zones: { ...state.zones, battlefield: state.zones.battlefield.map((c) => ({ ...c, tapped: false })) },
+      };
+    case "reset":
+      return createInitialState(action.input);
+    default:
+      return state;
+  }
+}

@@ -208,6 +208,9 @@ export function DeckDetailPage() {
             No legal
           </span>
         )}
+        <Link to={`/decks/${deckId}/playtest`} className="btn">
+          Playtest
+        </Link>
         {deck.sourcePreconDeckId && (
           <button
             type="button"

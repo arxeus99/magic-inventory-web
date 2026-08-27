@@ -628,6 +628,49 @@ textarea {
   box-shadow: var(--shadow-md);
 }
 
+/* ---------- Playtest ---------- */
+
+.playtest-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.playtest-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  width: 84px;
+}
+
+.playtest-card__thumb-wrap {
+  display: inline-block;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.playtest-card__thumb-wrap--tapped {
+  transform: rotate(90deg);
+}
+
+.card-thumb--playtest {
+  width: 84px;
+  height: auto;
+  border-radius: var(--radius-sm);
+}
+
+.playtest-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+}
+
+.playtest-card__actions .edition-link {
+  font-size: 0.68rem;
+}
+
 /* ---------- Autocompletado de cartas en vivo ---------- */
 
 .card-autocomplete {
