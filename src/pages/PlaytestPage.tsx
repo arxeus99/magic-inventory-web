@@ -4,10 +4,13 @@ import { Link, useParams } from "react-router-dom";
 import { CardThumb } from "../components/CardThumb";
 import { ErrorState, LoadingState } from "../components/LoadingState";
 import { Modal } from "../components/Modal";
-import type { DeckDetailDTO } from "../lib/api";
+import type { CardDTO, DeckDetailDTO } from "../lib/api";
 import { apiClient } from "../lib/apiClient";
+import { primaryTypeLabel, TYPE_GROUP_ORDER } from "../lib/cardType";
 import type { CardInstance, PlaytestAction, PlaytestDeckInput, PlaytestState, ZoneName } from "../lib/playtest";
 import { createInitialState, playtestReducer } from "../lib/playtest";
+
+const BATTLEFIELD_GROUP_ORDER = [...TYPE_GROUP_ORDER.filter((label) => label !== "Tierras"), "Tierras"];
 
 function buildDeckInput(deck: DeckDetailDTO): PlaytestDeckInput {
   return {
@@ -15,6 +18,19 @@ function buildDeckInput(deck: DeckDetailDTO): PlaytestDeckInput {
     commanderCard: deck.commander?.card ?? null,
     startingLife: deck.deck.format === "commander" ? 40 : 20,
   };
+}
+
+function groupBattlefield(instances: CardInstance[]) {
+  const byLabel = new Map<string, CardInstance[]>();
+  for (const instance of instances) {
+    const label = primaryTypeLabel(instance.card.typeLine);
+    if (!byLabel.has(label)) byLabel.set(label, []);
+    byLabel.get(label)!.push(instance);
+  }
+  return BATTLEFIELD_GROUP_ORDER.filter((label) => byLabel.has(label)).map((label) => ({
+    label,
+    items: byLabel.get(label)!,
+  }));
 }
 
 function CardTile({
@@ -50,40 +66,63 @@ function CardTile({
   );
 }
 
-function ZoneSection({
-  title,
-  instances,
-  emptyLabel,
-  renderActions,
-  onTapCard,
+function LibraryPile({ count, onDraw, onView }: { count: number; onDraw: () => void; onView: () => void }) {
+  return (
+    <div className="playtest-pile">
+      <span className="playtest-pile__label">Mazo</span>
+      <span
+        className={`playtest-card-back${count === 0 ? " playtest-card-back--empty" : ""}`}
+        onClick={count > 0 ? onDraw : undefined}
+        title={count > 0 ? "Robar 1" : "El mazo está vacío"}
+      >
+        <span className="playtest-card-back__emblem" />
+        <span className="playtest-card-back__count">{count}</span>
+      </span>
+      <div className="playtest-card__actions">
+        <button type="button" className="edition-link" onClick={onDraw} disabled={count === 0}>
+          Robar 1
+        </button>
+        <button type="button" className="edition-link" onClick={onView} disabled={count === 0}>
+          Ver mazo
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function EmptyPile({ label }: { label: string }) {
+  return (
+    <div className="playtest-pile">
+      <span className="playtest-pile__label">{label}</span>
+      <span className="playtest-card-back playtest-card-back--empty" />
+    </div>
+  );
+}
+
+function FaceUpPile({
+  label,
+  topCard,
+  count,
+  onView,
 }: {
-  title: string;
-  instances: CardInstance[];
-  emptyLabel: string;
-  renderActions: (instance: CardInstance) => { label: string; onClick: () => void }[];
-  onTapCard?: (instanceId: string) => void;
+  label: string;
+  topCard: CardDTO;
+  count: number;
+  onView: () => void;
 }) {
   return (
-    <div className="card-surface" style={{ padding: "0.75rem", marginBottom: "1rem" }}>
-      <h2 style={{ fontSize: "0.85rem", margin: "0 0 8px" }}>
-        {title} · {instances.length}
-      </h2>
-      {instances.length === 0 ? (
-        <p className="state-message" style={{ margin: 0 }}>
-          {emptyLabel}
-        </p>
-      ) : (
-        <div className="playtest-row">
-          {instances.map((instance) => (
-            <CardTile
-              key={instance.instanceId}
-              instance={instance}
-              actions={renderActions(instance)}
-              onClickThumb={onTapCard ? () => onTapCard(instance.instanceId) : undefined}
-            />
-          ))}
-        </div>
-      )}
+    <div className="playtest-pile">
+      <span className="playtest-pile__label">
+        {label} · {count}
+      </span>
+      <span className="playtest-card-back-wrap" onClick={onView}>
+        <CardThumb src={topCard.images.small} alt={topCard.name} className="card-thumb card-thumb--playtest" />
+      </span>
+      <div className="playtest-card__actions">
+        <button type="button" className="edition-link" onClick={onView}>
+          Ver {label.toLowerCase()}
+        </button>
+      </div>
     </div>
   );
 }
@@ -96,6 +135,7 @@ export function PlaytestPage() {
   const [state, setState] = useState<PlaytestState | null>(null);
   const [viewingLibrary, setViewingLibrary] = useState(false);
   const [viewingZone, setViewingZone] = useState<"graveyard" | "exile" | null>(null);
+  const [fullscreen, setFullscreen] = useState(false);
 
   useEffect(() => {
     if (deckQuery.data && !state) {
@@ -116,26 +156,40 @@ export function PlaytestPage() {
   }
 
   const zoneModalInstances = viewingZone ? state.zones[viewingZone] : [];
+  const battlefieldGroups = groupBattlefield(state.zones.battlefield);
+  const graveyardTop = state.zones.graveyard[state.zones.graveyard.length - 1];
+  const exileTop = state.zones.exile[state.zones.exile.length - 1];
+  const commander = state.zones.command[0];
+  const isCommanderDeck = deckQuery.data.deck.format === "commander";
 
   return (
-    <div>
-      <p>
-        <Link to={`/decks/${deckId}`}>← Volver al mazo</Link>
-      </p>
+    <div className={fullscreen ? "playtest-fullscreen" : undefined}>
+      {!fullscreen && (
+        <p>
+          <Link to={`/decks/${deckId}`}>← Volver al mazo</Link>
+        </p>
+      )}
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-        <h1 style={{ margin: 0 }}>Playtest: {deckQuery.data.deck.name}</h1>
-        <button
-          type="button"
-          className="btn btn-danger"
-          onClick={() => {
-            if (confirm("¿Empezar una partida nueva? Se perderá la partida actual.")) {
-              setState(createInitialState(buildDeckInput(deckQuery.data!)));
-            }
-          }}
-        >
-          Nueva partida
-        </button>
+        <h1 style={{ margin: 0, fontSize: fullscreen ? "1.1rem" : undefined }}>
+          Playtest: {deckQuery.data.deck.name}
+        </h1>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button type="button" className="btn btn-secondary" onClick={() => setFullscreen((v) => !v)}>
+            {fullscreen ? "Salir de pantalla completa" : "Pantalla completa"}
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={() => {
+              if (confirm("¿Empezar una partida nueva? Se perderá la partida actual.")) {
+                setState(createInitialState(buildDeckInput(deckQuery.data!)));
+              }
+            }}
+          >
+            Nueva partida
+          </button>
+        </div>
       </div>
 
       <div className="card-surface" style={{ padding: "0.75rem", margin: "1rem 0", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "1.25rem" }}>
@@ -163,85 +217,105 @@ export function PlaytestPage() {
           Mezclar mazo
         </button>
         <button type="button" className="btn btn-secondary" onClick={() => dispatch({ type: "nextTurn" })}>
-          Pasar turno (enderezar todo)
+          Pasar turno (enderezar y robar)
         </button>
       </div>
 
-      {state.zones.command.length > 0 && (
-        <ZoneSection
-          title="Zona de mando"
-          instances={state.zones.command}
-          emptyLabel=""
-          renderActions={(instance) => [
-            { label: "Lanzar", onClick: () => move(instance.instanceId, "command", "battlefield") },
-          ]}
+      <div className="card-surface" style={{ padding: "0.75rem", marginBottom: "1rem" }}>
+        <h2 style={{ fontSize: "0.85rem", margin: "0 0 8px" }}>Campo de batalla · {state.zones.battlefield.length}</h2>
+        {state.zones.battlefield.length === 0 ? (
+          <p className="state-message" style={{ margin: 0 }}>
+            Todavía no has jugado ninguna carta.
+          </p>
+        ) : (
+          battlefieldGroups.map((group) => (
+            <div key={group.label} className="playtest-subzone">
+              <div className="playtest-subzone__label">
+                {group.label} · {group.items.length}
+              </div>
+              <div className="playtest-row">
+                {group.items.map((instance) => (
+                  <CardTile
+                    key={instance.instanceId}
+                    instance={instance}
+                    onClickThumb={() => dispatch({ type: "toggleTap", instanceId: instance.instanceId })}
+                    actions={[
+                      { label: "Mano", onClick: () => move(instance.instanceId, "battlefield", "hand") },
+                      { label: "Cementerio", onClick: () => move(instance.instanceId, "battlefield", "graveyard") },
+                      { label: "Exilio", onClick: () => move(instance.instanceId, "battlefield", "exile") },
+                    ]}
+                  />
+                ))}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className="playtest-piles-row">
+        <LibraryPile
+          count={state.zones.library.length}
+          onDraw={() => dispatch({ type: "draw" })}
+          onView={() => setViewingLibrary(true)}
         />
-      )}
 
-      <ZoneSection
-        title="Campo de batalla"
-        instances={state.zones.battlefield}
-        emptyLabel="Todavía no has jugado ninguna carta."
-        onTapCard={(instanceId) => dispatch({ type: "toggleTap", instanceId })}
-        renderActions={(instance) => [
-          { label: "Mano", onClick: () => move(instance.instanceId, "battlefield", "hand") },
-          { label: "Cementerio", onClick: () => move(instance.instanceId, "battlefield", "graveyard") },
-          { label: "Exilio", onClick: () => move(instance.instanceId, "battlefield", "exile") },
-        ]}
-      />
+        {isCommanderDeck &&
+          (commander ? (
+            <div className="playtest-pile">
+              <span className="playtest-pile__label">Mando</span>
+              <CardTile
+                instance={commander}
+                actions={[{ label: "Lanzar", onClick: () => move(commander.instanceId, "command", "battlefield") }]}
+              />
+            </div>
+          ) : (
+            <EmptyPile label="Mando" />
+          ))}
 
-      <ZoneSection
-        title="Mano"
-        instances={state.zones.hand}
-        emptyLabel="No tienes cartas en la mano."
-        renderActions={(instance) => [
-          { label: "Jugar", onClick: () => move(instance.instanceId, "hand", "battlefield") },
-          { label: "Descartar", onClick: () => move(instance.instanceId, "hand", "graveyard") },
-          { label: "Exiliar", onClick: () => move(instance.instanceId, "hand", "exile") },
-        ]}
-      />
+        {graveyardTop ? (
+          <FaceUpPile
+            label="Cementerio"
+            topCard={graveyardTop.card}
+            count={state.zones.graveyard.length}
+            onView={() => setViewingZone("graveyard")}
+          />
+        ) : (
+          <EmptyPile label="Cementerio" />
+        )}
 
-      <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
-        <div className="card-surface" style={{ padding: "0.75rem", flex: "1 1 160px" }}>
-          <h2 style={{ fontSize: "0.85rem", margin: "0 0 8px" }}>Mazo · {state.zones.library.length}</h2>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button type="button" className="btn btn-secondary" onClick={() => dispatch({ type: "draw" })}>
-              Robar 1
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={state.zones.library.length === 0}
-              onClick={() => setViewingLibrary(true)}
-            >
-              Ver mazo restante
-            </button>
+        {exileTop ? (
+          <FaceUpPile
+            label="Exilio"
+            topCard={exileTop.card}
+            count={state.zones.exile.length}
+            onView={() => setViewingZone("exile")}
+          />
+        ) : (
+          <EmptyPile label="Exilio" />
+        )}
+      </div>
+
+      <div className="card-surface" style={{ padding: "0.75rem", margin: "1rem 0" }}>
+        <h2 style={{ fontSize: "0.85rem", margin: "0 0 8px" }}>Mano · {state.zones.hand.length}</h2>
+        {state.zones.hand.length === 0 ? (
+          <p className="state-message" style={{ margin: 0 }}>
+            No tienes cartas en la mano.
+          </p>
+        ) : (
+          <div className="playtest-row">
+            {state.zones.hand.map((instance) => (
+              <CardTile
+                key={instance.instanceId}
+                instance={instance}
+                actions={[
+                  { label: "Jugar", onClick: () => move(instance.instanceId, "hand", "battlefield") },
+                  { label: "Descartar", onClick: () => move(instance.instanceId, "hand", "graveyard") },
+                  { label: "Exiliar", onClick: () => move(instance.instanceId, "hand", "exile") },
+                ]}
+              />
+            ))}
           </div>
-        </div>
-
-        <div className="card-surface" style={{ padding: "0.75rem", flex: "1 1 160px" }}>
-          <h2 style={{ fontSize: "0.85rem", margin: "0 0 8px" }}>Cementerio · {state.zones.graveyard.length}</h2>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={state.zones.graveyard.length === 0}
-            onClick={() => setViewingZone("graveyard")}
-          >
-            Ver cementerio
-          </button>
-        </div>
-
-        <div className="card-surface" style={{ padding: "0.75rem", flex: "1 1 160px" }}>
-          <h2 style={{ fontSize: "0.85rem", margin: "0 0 8px" }}>Exilio · {state.zones.exile.length}</h2>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={state.zones.exile.length === 0}
-            onClick={() => setViewingZone("exile")}
-          >
-            Ver exilio
-          </button>
-        </div>
+        )}
       </div>
 
       {viewingLibrary && (

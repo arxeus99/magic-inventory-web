@@ -119,12 +119,20 @@ export function playtestReducer(state: PlaytestState, action: PlaytestAction): P
       return { ...state, zones: { ...state.zones, library: shuffle(state.zones.library) } };
     case "lifeDelta":
       return { ...state, life: state.life + action.amount };
-    case "nextTurn":
+    case "nextTurn": {
+      const library = [...state.zones.library];
+      const drawn = library.splice(0, 1);
       return {
         ...state,
         turn: state.turn + 1,
-        zones: { ...state.zones, battlefield: state.zones.battlefield.map((c) => ({ ...c, tapped: false })) },
+        zones: {
+          ...state.zones,
+          library,
+          hand: [...state.zones.hand, ...drawn],
+          battlefield: state.zones.battlefield.map((c) => ({ ...c, tapped: false })),
+        },
       };
+    }
     case "reset":
       return createInitialState(action.input);
     default:
