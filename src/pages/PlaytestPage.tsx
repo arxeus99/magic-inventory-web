@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import type { CSSProperties, DragEvent } from "react";
+import type { CSSProperties, DragEvent, MouseEvent, ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { CardThumb } from "../components/CardThumb";
@@ -7,7 +7,8 @@ import { ErrorState, LoadingState } from "../components/LoadingState";
 import { Modal } from "../components/Modal";
 import type { CardDTO, DeckDetailDTO } from "../lib/api";
 import { apiClient } from "../lib/apiClient";
-import { isFreeToPlay, landProducedColors, parseManaCost, selectLandsForCost } from "../lib/mana";
+// Comprobación de maná desactivada a petición del usuario (ver handlePlay más abajo) — se deja sin usar, no se borra.
+// import { isFreeToPlay, landProducedColors, parseManaCost, selectLandsForCost } from "../lib/mana";
 import type { CardInstance, PlaytestAction, PlaytestDeckInput, PlaytestState, ZoneName } from "../lib/playtest";
 import { createInitialState, playtestReducer } from "../lib/playtest";
 
@@ -45,6 +46,22 @@ function clampPercent(v: number): number {
   return Math.min(94, Math.max(0, v));
 }
 
+type ContextMenuItem =
+  | { kind: "action"; label: string; onSelect: () => void }
+  | { kind: "counter"; label: string; value: number; onAdjust: (delta: number) => void }
+  | { kind: "custom"; render: (close: () => void) => ReactNode };
+
+type ContextMenuTarget = { kind: "card"; instanceId: string; zone: ZoneName } | { kind: "library" };
+
+interface ContextMenuState {
+  x: number;
+  y: number;
+  // Se guarda solo el "objetivo" (qué carta/zona), no los items ya construidos: así se recalculan
+  // en cada render con el estado más reciente y los contadores no se quedan desactualizados si el
+  // menú sigue abierto después de ajustar uno.
+  target: ContextMenuTarget;
+}
+
 function CounterRow({
   label,
   value,
@@ -71,21 +88,20 @@ function CounterRow({
 
 function CardTile({
   instance,
-  actions,
   onClickThumb,
   onDoubleClickThumb,
-  onAdjustCounter,
+  onContextMenu,
   draggableFrom,
   style,
 }: {
   instance: CardInstance;
-  actions: { label: string; onClick: () => void }[];
   onClickThumb?: () => void;
   onDoubleClickThumb?: () => void;
-  onAdjustCounter?: (kind: "plusOne" | "generic", delta: number) => void;
+  onContextMenu?: (e: MouseEvent<HTMLDivElement>) => void;
   draggableFrom?: ZoneName;
   style?: CSSProperties;
 }) {
+  const hasCounters = instance.plusOneCounters > 0 || instance.genericCounters > 0;
   return (
     <div
       className="playtest-card"
@@ -96,6 +112,7 @@ function CardTile({
           ? (e) => e.dataTransfer.setData("text/plain", JSON.stringify({ instanceId: instance.instanceId, from: draggableFrom }))
           : undefined
       }
+      onContextMenu={onContextMenu}
     >
       <span
         className={`playtest-card__thumb-wrap${instance.tapped ? " playtest-card__thumb-wrap--tapped" : ""}`}
@@ -109,27 +126,12 @@ function CardTile({
           className="card-thumb card-thumb--playtest"
         />
       </span>
-      {onAdjustCounter && (
-        <>
-          <CounterRow
-            label="+1/+1"
-            value={instance.plusOneCounters}
-            onAdjust={(delta) => onAdjustCounter("plusOne", delta)}
-          />
-          <CounterRow
-            label="Ctr"
-            value={instance.genericCounters}
-            onAdjust={(delta) => onAdjustCounter("generic", delta)}
-          />
-        </>
+      {hasCounters && (
+        <div className="playtest-card__counters-badge">
+          {instance.plusOneCounters > 0 && <span>+1/+1 {instance.plusOneCounters}</span>}
+          {instance.genericCounters > 0 && <span>Ctr {instance.genericCounters}</span>}
+        </div>
       )}
-      <div className="playtest-card__actions">
-        {actions.map((action) => (
-          <button key={action.label} type="button" className="edition-link" onClick={action.onClick}>
-            {action.label}
-          </button>
-        ))}
-      </div>
     </div>
   );
 }
@@ -137,54 +139,27 @@ function CardTile({
 function LibraryPile({
   count,
   onDraw,
-  onView,
-  lookCount,
-  onLookCountChange,
-  onLook,
+  onContextMenu,
 }: {
   count: number;
   onDraw: () => void;
-  onView: () => void;
-  lookCount: number;
-  onLookCountChange: (n: number) => void;
-  onLook: () => void;
+  onContextMenu: (e: MouseEvent<HTMLDivElement>) => void;
 }) {
   if (count === 0) {
     return (
-      <div className="playtest-pile">
+      <div className="playtest-pile" onContextMenu={onContextMenu}>
         <span className="playtest-pile__label">Mazo</span>
         <span className="playtest-card-back playtest-card-back--empty" />
       </div>
     );
   }
   return (
-    <div className="playtest-pile">
+    <div className="playtest-pile" onContextMenu={onContextMenu}>
       <span className="playtest-pile__label">Mazo</span>
-      <span className="playtest-card-back" onClick={onDraw} title="Robar 1">
+      <span className="playtest-card-back" onClick={onDraw} title="Robar 1 (click derecho para más opciones)">
         <img src={CARD_BACK_URL} alt="Reverso del mazo" className="playtest-card-back__img" />
         <span className="playtest-card-back__count">{count}</span>
       </span>
-      <div className="playtest-card__actions">
-        <button type="button" className="edition-link" onClick={onDraw}>
-          Robar 1
-        </button>
-        <button type="button" className="edition-link" onClick={onView}>
-          Ver mazo
-        </button>
-      </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-        <input
-          type="number"
-          min={1}
-          max={count}
-          value={lookCount}
-          onChange={(e) => onLookCountChange(Number(e.target.value))}
-          style={{ width: 44, padding: "2px 4px", textAlign: "center" }}
-        />
-        <button type="button" className="edition-link" onClick={onLook}>
-          Mirar
-        </button>
-      </div>
     </div>
   );
 }
@@ -240,12 +215,31 @@ export function PlaytestPage() {
   const [lookCount, setLookCount] = useState(3);
   const [peeking, setPeeking] = useState<CardInstance[] | null>(null);
   const [lookDecisions, setLookDecisions] = useState<Record<string, "top" | "bottom" | "graveyard">>({});
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
 
   useEffect(() => {
     if (deckQuery.data && !state) {
       setState(createInitialState(buildDeckInput(deckQuery.data)));
     }
   }, [deckQuery.data, state]);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    function close() {
+      setContextMenu(null);
+    }
+    function closeOnEscape(e: KeyboardEvent) {
+      if (e.key === "Escape") setContextMenu(null);
+    }
+    document.addEventListener("click", close);
+    document.addEventListener("contextmenu", close);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("click", close);
+      document.removeEventListener("contextmenu", close);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [contextMenu]);
 
   function dispatch(action: PlaytestAction) {
     setState((prev) => (prev ? playtestReducer(prev, action) : prev));
@@ -257,6 +251,109 @@ export function PlaytestPage() {
 
   function move(instanceId: string, from: ZoneName, to: ZoneName, toTop = false, position?: { x: number; y: number }) {
     dispatch({ type: "move", instanceId, from, to, toTop, position });
+  }
+
+  function openContextMenu(e: MouseEvent<HTMLElement>, target: ContextMenuTarget) {
+    e.preventDefault();
+    e.stopPropagation();
+    const x = Math.max(4, Math.min(e.clientX, window.innerWidth - 180));
+    const y = Math.max(4, Math.min(e.clientY, window.innerHeight - 260));
+    setContextMenu({ x, y, target });
+  }
+
+  /** Menú contextual de una carta según en qué zona esté; el comandante siempre puede volver al mando. */
+  function cardMenuItems(instance: CardInstance, zone: ZoneName): ContextMenuItem[] {
+    const items: ContextMenuItem[] = [];
+    const isCommander = instance.instanceId === state!.commanderInstanceId;
+
+    if (zone === "hand") {
+      items.push(
+        { kind: "action", label: "Jugar", onSelect: () => move(instance.instanceId, "hand", "battlefield") },
+        { kind: "action", label: "Descartar", onSelect: () => move(instance.instanceId, "hand", "graveyard") },
+        { kind: "action", label: "Exiliar", onSelect: () => move(instance.instanceId, "hand", "exile") },
+      );
+    } else if (zone === "battlefield") {
+      items.push(
+        { kind: "action", label: "Mano", onSelect: () => move(instance.instanceId, "battlefield", "hand") },
+        { kind: "action", label: "Cementerio", onSelect: () => move(instance.instanceId, "battlefield", "graveyard") },
+        { kind: "action", label: "Exilio", onSelect: () => move(instance.instanceId, "battlefield", "exile") },
+        {
+          kind: "counter",
+          label: "+1/+1",
+          value: instance.plusOneCounters,
+          onAdjust: (delta) => dispatch({ type: "adjustCounter", instanceId: instance.instanceId, kind: "plusOne", delta }),
+        },
+        {
+          kind: "counter",
+          label: "Ctr",
+          value: instance.genericCounters,
+          onAdjust: (delta) => dispatch({ type: "adjustCounter", instanceId: instance.instanceId, kind: "generic", delta }),
+        },
+      );
+    } else if (zone === "graveyard") {
+      items.push(
+        { kind: "action", label: "Mano", onSelect: () => move(instance.instanceId, "graveyard", "hand") },
+        { kind: "action", label: "Campo de batalla", onSelect: () => move(instance.instanceId, "graveyard", "battlefield") },
+        { kind: "action", label: "Exilio", onSelect: () => move(instance.instanceId, "graveyard", "exile") },
+        { kind: "action", label: "Mazo (arriba)", onSelect: () => move(instance.instanceId, "graveyard", "library", true) },
+      );
+    } else if (zone === "exile") {
+      items.push(
+        { kind: "action", label: "Mano", onSelect: () => move(instance.instanceId, "exile", "hand") },
+        { kind: "action", label: "Campo de batalla", onSelect: () => move(instance.instanceId, "exile", "battlefield") },
+        { kind: "action", label: "Cementerio", onSelect: () => move(instance.instanceId, "exile", "graveyard") },
+        { kind: "action", label: "Mazo (arriba)", onSelect: () => move(instance.instanceId, "exile", "library", true) },
+      );
+    } else if (zone === "library") {
+      items.push({ kind: "action", label: "A la mano", onSelect: () => move(instance.instanceId, "library", "hand") });
+    } else if (zone === "command") {
+      const tax = state!.commanderCastCount * 2;
+      items.push({
+        kind: "action",
+        label: tax > 0 ? `Lanzar (+${tax} de impuesto)` : "Lanzar",
+        onSelect: () => move(instance.instanceId, "command", "battlefield"),
+      });
+    }
+
+    if (isCommander && zone !== "command") {
+      items.push({ kind: "action", label: "Volver al mando", onSelect: () => move(instance.instanceId, zone, "command") });
+    }
+
+    return items;
+  }
+
+  function libraryMenuItems(): ContextMenuItem[] {
+    return [
+      { kind: "action", label: "Robar 1", onSelect: () => dispatch({ type: "draw" }) },
+      { kind: "action", label: "Ver mazo", onSelect: () => setViewingLibrary(true) },
+      {
+        kind: "custom",
+        render: (close) => (
+          <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+            <input
+              type="number"
+              min={1}
+              max={state!.zones.library.length}
+              value={lookCount}
+              onChange={(ev) => setLookCount(Number(ev.target.value))}
+              style={{ width: 44, padding: "2px 4px", textAlign: "center" }}
+            />
+            <button
+              type="button"
+              className="edition-link"
+              onClick={() => {
+                const n = Math.max(1, Math.min(lookCount, state!.zones.library.length));
+                setPeeking(state!.zones.library.slice(0, n));
+                setLookDecisions({});
+                close();
+              }}
+            >
+              Mirar
+            </button>
+          </div>
+        ),
+      },
+    ];
   }
 
   function dropOnZone(e: DragEvent, to: ZoneName, toTop = false) {
@@ -280,49 +377,61 @@ export function PlaytestPage() {
     }
   }
 
-  /** Doble click en una tierra de la mano: se juega sola, sin comprobar maná. Cualquier otra carta pasa por handlePlay. */
+  /** Doble click en una tierra de la mano: va directa a la esquina superior izquierda del campo. Cualquier otra carta se juega tal cual (sin comprobar maná). */
   function handleHandDoubleClick(instance: CardInstance) {
     const isLand = (instance.card.typeLine ?? "").includes("Land");
     if (isLand) {
       move(instance.instanceId, "hand", "battlefield", false, { x: 4, y: 4 });
     } else {
-      handlePlay(instance, "hand");
+      move(instance.instanceId, "hand", "battlefield");
     }
   }
 
-  /**
-   * Comprueba si hay tierras sin tocar suficientes para pagar el coste de la carta y,
-   * si las hay, las tapa automáticamente al jugarla. Es una aproximación (no entiende
-   * costes reducidos, X, ni tierras raras que no digan "Add" claramente en su texto),
-   * así que si no encuentra maná suficiente deja elegir si jugarla igualmente.
-   */
-  function handlePlay(instance: CardInstance, from: ZoneName) {
-    const cost = parseManaCost(instance.card.manaCost);
-    if (isFreeToPlay(cost)) {
-      move(instance.instanceId, from, "battlefield");
-      return;
-    }
-    const untappedLands = state!.zones.battlefield.filter(
-      (c) => !c.tapped && (c.card.typeLine ?? "").includes("Land"),
-    );
-    const landInfo = untappedLands.map((l) => ({ instanceId: l.instanceId, colors: landProducedColors(l.card) }));
-    const tapPlan = selectLandsForCost(cost, landInfo);
-    if (!tapPlan) {
-      const proceed = confirm(
-        `No detecto maná suficiente para ${instance.card.name} (coste ${instance.card.manaCost ?? "?"}). ¿Jugarla igualmente sin tapar tierras?`,
-      );
-      if (!proceed) return;
-      move(instance.instanceId, from, "battlefield");
-      return;
-    }
-    dispatch({ type: "playWithMana", instanceId: instance.instanceId, from, tapInstanceIds: tapPlan });
-  }
+  // Comprobación automática de maná — desactivada a petición del usuario (ya no se usa desde Jugar/Lanzar/doble
+  // click), pero se deja el código por si se quiere reactivar más adelante.
+  // /**
+  //  * Comprueba si hay tierras sin tocar suficientes para pagar el coste de la carta y,
+  //  * si las hay, las tapa automáticamente al jugarla. Es una aproximación (no entiende
+  //  * costes reducidos, X, ni tierras raras que no digan "Add" claramente en su texto),
+  //  * así que si no encuentra maná suficiente deja elegir si jugarla igualmente.
+  //  */
+  // function handlePlay(instance: CardInstance, from: ZoneName) {
+  //   const cost = parseManaCost(instance.card.manaCost);
+  //   if (isFreeToPlay(cost)) {
+  //     move(instance.instanceId, from, "battlefield");
+  //     return;
+  //   }
+  //   const untappedLands = state!.zones.battlefield.filter(
+  //     (c) => !c.tapped && (c.card.typeLine ?? "").includes("Land"),
+  //   );
+  //   const landInfo = untappedLands.map((l) => ({ instanceId: l.instanceId, colors: landProducedColors(l.card) }));
+  //   const tapPlan = selectLandsForCost(cost, landInfo);
+  //   if (!tapPlan) {
+  //     const proceed = confirm(
+  //       `No detecto maná suficiente para ${instance.card.name} (coste ${instance.card.manaCost ?? "?"}). ¿Jugarla igualmente sin tapar tierras?`,
+  //     );
+  //     if (!proceed) return;
+  //     move(instance.instanceId, from, "battlefield");
+  //     return;
+  //   }
+  //   dispatch({ type: "playWithMana", instanceId: instance.instanceId, from, tapInstanceIds: tapPlan });
+  // }
 
   const zoneModalInstances = viewingZone ? state.zones[viewingZone] : [];
   const graveyardTop = state.zones.graveyard[state.zones.graveyard.length - 1];
   const exileTop = state.zones.exile[state.zones.exile.length - 1];
   const commander = state.zones.command[0];
   const isCommanderDeck = deckQuery.data.deck.format === "commander";
+
+  const activeMenuItems: ContextMenuItem[] = !contextMenu
+    ? []
+    : contextMenu.target.kind === "library"
+      ? libraryMenuItems()
+      : (() => {
+          const target = contextMenu.target;
+          const inst = state.zones[target.zone].find((c) => c.instanceId === target.instanceId);
+          return inst ? cardMenuItems(inst, target.zone) : [];
+        })();
 
   return (
     <div className={fullscreen ? "playtest-fullscreen" : undefined}>
@@ -404,14 +513,7 @@ export function PlaytestPage() {
               draggableFrom="battlefield"
               style={{ position: "absolute", left: `${instance.x ?? 4}%`, top: `${instance.y ?? 4}%` }}
               onClickThumb={() => dispatch({ type: "toggleTap", instanceId: instance.instanceId })}
-              onAdjustCounter={(kind, delta) =>
-                dispatch({ type: "adjustCounter", instanceId: instance.instanceId, kind, delta })
-              }
-              actions={[
-                { label: "Mano", onClick: () => move(instance.instanceId, "battlefield", "hand") },
-                { label: "Cementerio", onClick: () => move(instance.instanceId, "battlefield", "graveyard") },
-                { label: "Exilio", onClick: () => move(instance.instanceId, "battlefield", "exile") },
-              ]}
+              onContextMenu={(e) => openContextMenu(e, { kind: "card", instanceId: instance.instanceId, zone: "battlefield" })}
             />
           ))}
         </div>
@@ -436,11 +538,7 @@ export function PlaytestPage() {
                   instance={instance}
                   draggableFrom="hand"
                   onDoubleClickThumb={() => handleHandDoubleClick(instance)}
-                  actions={[
-                    { label: "Jugar", onClick: () => handlePlay(instance, "hand") },
-                    { label: "Descartar", onClick: () => move(instance.instanceId, "hand", "graveyard") },
-                    { label: "Exiliar", onClick: () => move(instance.instanceId, "hand", "exile") },
-                  ]}
+                  onContextMenu={(e) => openContextMenu(e, { kind: "card", instanceId: instance.instanceId, zone: "hand" })}
                 />
               ))}
             </div>
@@ -452,14 +550,7 @@ export function PlaytestPage() {
             <LibraryPile
               count={state.zones.library.length}
               onDraw={() => dispatch({ type: "draw" })}
-              onView={() => setViewingLibrary(true)}
-              lookCount={lookCount}
-              onLookCountChange={setLookCount}
-              onLook={() => {
-                const n = Math.max(1, Math.min(lookCount, state.zones.library.length));
-                setPeeking(state.zones.library.slice(0, n));
-                setLookDecisions({});
-              }}
+              onContextMenu={(e) => openContextMenu(e, { kind: "library" })}
             />
           </div>
 
@@ -470,7 +561,7 @@ export function PlaytestPage() {
                 <CardTile
                   instance={commander}
                   draggableFrom="command"
-                  actions={[{ label: "Lanzar", onClick: () => handlePlay(commander, "command") }]}
+                  onContextMenu={(e) => openContextMenu(e, { kind: "card", instanceId: commander.instanceId, zone: "command" })}
                 />
               </div>
             ) : (
@@ -604,7 +695,7 @@ export function PlaytestPage() {
                 key={instance.instanceId}
                 instance={instance}
                 draggableFrom="library"
-                actions={[{ label: "A la mano", onClick: () => move(instance.instanceId, "library", "hand") }]}
+                onContextMenu={(e) => openContextMenu(e, { kind: "card", instanceId: instance.instanceId, zone: "library" })}
               />
             ))}
           </div>
@@ -623,15 +714,50 @@ export function PlaytestPage() {
                 key={instance.instanceId}
                 instance={instance}
                 draggableFrom={viewingZone}
-                actions={[
-                  { label: "Mano", onClick: () => move(instance.instanceId, viewingZone, "hand") },
-                  { label: "Campo", onClick: () => move(instance.instanceId, viewingZone, "battlefield") },
-                  { label: "Mazo (arriba)", onClick: () => move(instance.instanceId, viewingZone, "library", true) },
-                ]}
+                onContextMenu={(e) => openContextMenu(e, { kind: "card", instanceId: instance.instanceId, zone: viewingZone })}
               />
             ))}
           </div>
         </Modal>
+      )}
+
+      {contextMenu && (
+        <div
+          className="playtest-context-menu"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          onClick={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          {activeMenuItems.map((item, i) => {
+            if (item.kind === "action") {
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  className="playtest-context-menu__item"
+                  onClick={() => {
+                    item.onSelect();
+                    setContextMenu(null);
+                  }}
+                >
+                  {item.label}
+                </button>
+              );
+            }
+            if (item.kind === "counter") {
+              return (
+                <div key={i} className="playtest-context-menu__counter">
+                  <CounterRow label={item.label} value={item.value} onAdjust={item.onAdjust} />
+                </div>
+              );
+            }
+            return (
+              <div key={i} className="playtest-context-menu__custom">
+                {item.render(() => setContextMenu(null))}
+              </div>
+            );
+          })}
+        </div>
       )}
     </div>
   );

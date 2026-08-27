@@ -20,6 +20,10 @@ export interface PlaytestState {
   life: number;
   turn: number;
   mulligans: number;
+  /** instanceId del comandante durante toda la partida, esté en la zona que esté. */
+  commanderInstanceId: string | null;
+  /** Veces que el comandante ya se ha lanzado desde el mando: cada lanzamiento añade {2} al siguiente (impuesto del comandante). */
+  commanderCastCount: number;
 }
 
 export interface PlaytestDeckInput {
@@ -67,12 +71,15 @@ function buildLibrary(entries: PlaytestDeckInput["entries"]): CardInstance[] {
 export function createInitialState(input: PlaytestDeckInput): PlaytestState {
   const library = buildLibrary(input.entries);
   const hand = library.splice(0, Math.min(7, library.length));
-  const command: CardInstance[] = input.commanderCard ? [newInstance(input.commanderCard)] : [];
+  const commanderInstance = input.commanderCard ? newInstance(input.commanderCard) : null;
+  const command: CardInstance[] = commanderInstance ? [commanderInstance] : [];
   return {
     zones: { library, hand, battlefield: [], graveyard: [], exile: [], command },
     life: input.startingLife,
     turn: 1,
     mulligans: 0,
+    commanderInstanceId: commanderInstance?.instanceId ?? null,
+    commanderCastCount: 0,
   };
 }
 
@@ -137,7 +144,13 @@ export function playtestReducer(state: PlaytestState, action: PlaytestAction): P
       } else {
         dest.push(movedCard);
       }
-      return { ...state, zones: { ...state.zones, [action.from]: newSource, [action.to]: dest } };
+      // Lanzar el comandante desde el mando aumenta su impuesto para la próxima vez (regla real de Magic).
+      const castingCommander = action.from === "command" && enteringBattlefield && action.instanceId === state.commanderInstanceId;
+      return {
+        ...state,
+        zones: { ...state.zones, [action.from]: newSource, [action.to]: dest },
+        commanderCastCount: castingCommander ? state.commanderCastCount + 1 : state.commanderCastCount,
+      };
     }
     case "playWithMana": {
       const source = state.zones[action.from];
@@ -151,7 +164,12 @@ export function playtestReducer(state: PlaytestState, action: PlaytestAction): P
       );
       const position = action.position ?? cascadePosition(state.zones.battlefield.length);
       battlefield.push({ ...card, tapped: false, x: position.x, y: position.y });
-      return { ...state, zones: { ...state.zones, [action.from]: newSource, battlefield } };
+      const castingCommanderWithMana = action.from === "command" && action.instanceId === state.commanderInstanceId;
+      return {
+        ...state,
+        zones: { ...state.zones, [action.from]: newSource, battlefield },
+        commanderCastCount: castingCommanderWithMana ? state.commanderCastCount + 1 : state.commanderCastCount,
+      };
     }
     case "toggleTap": {
       const battlefield = state.zones.battlefield.map((c) =>
