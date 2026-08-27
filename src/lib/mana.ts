@@ -14,10 +14,20 @@ export interface ManaCost {
   coloredGroups: string[][];
 }
 
-/** Interpreta un coste tipo "{2}{U}{U}" o "{W/U}{B/P}". Aproximado: ignora X (cuenta como 0) y trata el maná de nieve como genérico. */
+/**
+ * Interpreta un coste tipo "{2}{U}{U}" o "{W/U}{B/P}". Aproximado: ignora X (cuenta
+ * como 0) y trata el maná de nieve como genérico.
+ *
+ * Algunas cartas tienen más de un coste propio (p.ej. una criatura con un hechizo
+ * adjunto que se puede lanzar aparte, tipo "1{B} // {X}{B}{B}") — Scryfall los junta
+ * en un solo string con " // ". No sabemos cuál de los dos se está pagando en cada
+ * momento, así que en ese caso no comprobamos maná en absoluto (mejor no molestar
+ * que bloquear una jugada válida por sumar ambos costes a la vez).
+ */
 export function parseManaCost(manaCost: string | null | undefined): ManaCost {
   const cost: ManaCost = { generic: 0, coloredGroups: [] };
   if (!manaCost) return cost;
+  if (manaCost.includes("//")) return cost;
   const symbols = manaCost.match(/\{[^}]+\}/g) ?? [];
   for (const raw of symbols) {
     const inner = raw.slice(1, -1).toUpperCase();
