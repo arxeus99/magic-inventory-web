@@ -20,6 +20,7 @@ import type {
   InventorySetSummaryDTO,
   InventoryValueDTO,
   ListInventoryParams,
+  MatchCardInstanceDTO,
   MatchDTO,
   PreconDeckDetailDTO,
   PreconDeckSummaryDTO,
@@ -279,5 +280,9 @@ export class MagicInventoryApiClient {
 
   startMatch(id: string): Promise<{ match: MatchDTO }> {
     return this.request(`/matches/${id}/start`, { method: "POST" });
+  }
+
+  peekMatchLibraryTop(id: string, count: number): Promise<{ cards: MatchCardInstanceDTO[] }> {
+    return this.request(`/matches/${id}/peek${buildQueryString({ count })}`);
   }
 }

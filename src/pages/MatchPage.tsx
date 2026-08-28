@@ -1,8 +1,10 @@
+import { useQuery } from "@tanstack/react-query";
 import type { CSSProperties, DragEvent, MouseEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { CardThumb } from "../components/CardThumb";
 import { ErrorState, LoadingState } from "../components/LoadingState";
+import { Modal } from "../components/Modal";
 import { useAuth } from "../lib/AuthContext";
 import type { MatchAction, MatchCardInstanceDTO, MatchDTO, MatchPlayerDTO, MatchZoneName } from "../lib/api";
 import { ApiError } from "../lib/api";
@@ -148,8 +150,20 @@ export function MatchPage() {
   const [liveError, setLiveError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const [pickingToken, setPickingToken] = useState(false);
+  const [lookCount, setLookCount] = useState(3);
+  const [peeking, setPeeking] = useState<MatchCardInstanceDTO[] | null>(null);
+  const [peekError, setPeekError] = useState<string | null>(null);
+  const [lookDecisions, setLookDecisions] = useState<Record<string, "top" | "bottom" | "graveyard">>({});
   const socketRef = useRef<MatchSocket | null>(null);
   const hoveredCardRef = useRef<{ instanceId: string; zone: MatchZoneName } | null>(null);
+
+  const selfDeckId = match?.players.find((p) => p.isSelf)?.deckId ?? null;
+  const tokensQuery = useQuery({
+    queryKey: ["deck-tokens", selfDeckId],
+    queryFn: () => apiClient.getDeckTokens(selfDeckId!),
+    enabled: !!selfDeckId,
+  });
 
   function setHoveredCard(instanceId: string, zone: MatchZoneName, hovering: boolean) {
     if (hovering) {
@@ -545,7 +559,39 @@ export function MatchPage() {
               <button type="button" className="btn btn-secondary" onClick={() => sendAction({ type: "shuffleLibrary" })}>
                 Mezclar mazo
               </button>
+              {tokensQuery.data && tokensQuery.data.tokens.length > 0 && (
+                <button type="button" className="btn btn-secondary" onClick={() => setPickingToken(true)}>
+                  Crear token
+                </button>
+              )}
               <span className="card-meta">Mazo · {me.libraryCount}</span>
+              <input
+                type="number"
+                min={1}
+                max={me.libraryCount}
+                value={lookCount}
+                onChange={(e) => setLookCount(Number(e.target.value))}
+                style={{ width: 44, padding: "2px 4px", textAlign: "center" }}
+                disabled={me.libraryCount === 0}
+              />
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={me.libraryCount === 0}
+                onClick={async () => {
+                  try {
+                    const n = Math.max(1, Math.min(lookCount, me.libraryCount));
+                    const { cards } = await apiClient.peekMatchLibraryTop(matchId, n);
+                    setPeeking(cards);
+                    setLookDecisions({});
+                    setPeekError(null);
+                  } catch (err) {
+                    setPeekError(err instanceof ApiError ? err.message : "No se pudo mirar el mazo.");
+                  }
+                }}
+              >
+                Mirar
+              </button>
               {me.mulligans > 0 && <span className="card-meta">Mulligans: {me.mulligans}</span>}
             </div>
 
@@ -586,6 +632,99 @@ export function MatchPage() {
             {renderZoneRow(me, "command", "Mando", true)}
           </div>
         </>
+      )}
+
+      {peekError && <ErrorState message={peekError} />}
+
+      {pickingToken && (
+        <Modal title="Crear token" onClose={() => setPickingToken(false)}>
+          <div className="playtest-row">
+            {(tokensQuery.data?.tokens ?? []).map((token) => (
+              <div key={token.id} className="playtest-card">
+                <CardThumb
+                  src={token.images.small}
+                  previewSrc={token.images.normal}
+                  alt={token.name}
+                  className="card-thumb card-thumb--playtest"
+                />
+                <div className="playtest-card__actions">
+                  <button
+                    type="button"
+                    className="edition-link"
+                    onClick={() => {
+                      sendAction({ type: "createToken", cardId: token.id });
+                      setPickingToken(false);
+                    }}
+                  >
+                    Crear
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Modal>
+      )}
+
+      {peeking && (
+        <Modal title={`Mirar ${peeking.length} carta(s) arriba del mazo`} onClose={() => setPeeking(null)} wide>
+          <div className="playtest-row">
+            {peeking.map((instance) => {
+              const decision = lookDecisions[instance.instanceId] ?? "top";
+              function setDecision(value: "top" | "bottom" | "graveyard") {
+                setLookDecisions((prev) => ({ ...prev, [instance.instanceId]: value }));
+              }
+              return (
+                <div key={instance.instanceId} className="playtest-card">
+                  <CardThumb
+                    src={instance.card.images.small}
+                    previewSrc={instance.card.images.normal}
+                    alt={instance.card.name}
+                    className="card-thumb card-thumb--playtest"
+                  />
+                  <div className="playtest-card__actions">
+                    <button
+                      type="button"
+                      className={`edition-link${decision === "top" ? " active" : ""}`}
+                      onClick={() => setDecision("top")}
+                    >
+                      Arriba
+                    </button>
+                    <button
+                      type="button"
+                      className={`edition-link${decision === "bottom" ? " active" : ""}`}
+                      onClick={() => setDecision("bottom")}
+                    >
+                      Al fondo
+                    </button>
+                    <button
+                      type="button"
+                      className={`edition-link${decision === "graveyard" ? " active" : ""}`}
+                      onClick={() => setDecision("graveyard")}
+                    >
+                      Cementerio
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div style={{ marginTop: "1rem", display: "flex", justifyContent: "flex-end" }}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                sendAction({
+                  type: "resolveLookAtTop",
+                  peekedIds: peeking.map((c) => c.instanceId),
+                  decisions: lookDecisions,
+                });
+                setPeeking(null);
+              }}
+            >
+              Confirmar
+            </button>
+          </div>
+        </Modal>
       )}
 
       {contextMenu && (

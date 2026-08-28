@@ -362,6 +362,8 @@ export interface MatchPlayerDTO {
   username: string;
   seat: number;
   isSelf: boolean;
+  /** Solo se revela para isSelf — hace falta para pedir la lista de tokens del propio mazo. */
+  deckId: string | null;
   life: number;
   mulligans: number;
   commanderCastCount: number;
@@ -402,4 +404,5 @@ export type MatchAction =
   | { type: "nextTurn" }
   | { type: "adjustCounter"; instanceId: string; kind: "plusOne" | "generic"; delta: number }
   | { type: "reposition"; instanceId: string; x: number; y: number }
-  | { type: "resolveLookAtTop"; peekedIds: string[]; decisions: Record<string, "top" | "bottom" | "graveyard"> };
+  | { type: "resolveLookAtTop"; peekedIds: string[]; decisions: Record<string, "top" | "bottom" | "graveyard"> }
+  | { type: "createToken"; cardId: string };
