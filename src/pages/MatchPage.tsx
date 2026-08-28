@@ -12,6 +12,9 @@ import { apiClient } from "../lib/apiClient";
 import { authStorage } from "../lib/authStorage";
 import { connectMatchSocket, type MatchSocket } from "../lib/matchSocket";
 
+// Reverso oficial de Magic servido por Scryfall — mismo dominio que el resto de imágenes de carta de la app.
+const CARD_BACK_URL = "https://cards.scryfall.io/back.png";
+
 interface DragPayload {
   instanceId: string;
   from: MatchZoneName;
@@ -70,6 +73,33 @@ function CounterRow({ label, value, onAdjust }: { label: string; value: number; 
       <button type="button" className="playtest-counter-btn" onClick={() => onAdjust(1)}>
         +
       </button>
+    </div>
+  );
+}
+
+function CompactPile({
+  label,
+  topCard,
+  count,
+  onClick,
+}: {
+  label: string;
+  topCard: MatchCardInstanceDTO["card"] | null;
+  count: number;
+  onClick?: () => void;
+}) {
+  return (
+    <div className="playtest-pile" onClick={onClick} style={onClick ? { cursor: "pointer" } : undefined}>
+      <span className="playtest-pile__label">
+        {label} · {count}
+      </span>
+      {topCard ? (
+        <span className="playtest-card-back-wrap">
+          <CardThumb src={topCard.images.small} alt={topCard.name} className="card-thumb card-thumb--playtest" />
+        </span>
+      ) : (
+        <span className="playtest-card-back playtest-card-back--empty" />
+      )}
     </div>
   );
 }
@@ -155,6 +185,9 @@ export function MatchPage() {
   const [peeking, setPeeking] = useState<MatchCardInstanceDTO[] | null>(null);
   const [peekError, setPeekError] = useState<string | null>(null);
   const [lookDecisions, setLookDecisions] = useState<Record<string, "top" | "bottom" | "graveyard">>({});
+  const [viewingZone, setViewingZone] = useState<{ userId: string; zone: "graveyard" | "exile" | "command" } | null>(
+    null,
+  );
   const socketRef = useRef<MatchSocket | null>(null);
   const hoveredCardRef = useRef<{ instanceId: string; zone: MatchZoneName } | null>(null);
 
@@ -432,20 +465,22 @@ export function MatchPage() {
     );
   }
 
-  function renderZoneRow(player: MatchPlayerDTO, zone: "graveyard" | "exile" | "command", label: string, interactive: boolean) {
+/** Contenido de la modal de una zona pública (cementerio/exilio/mando): todas sus cartas, con
+   * arrastre y menú contextual si es la propia (las de un rival son de solo lectura). */
+  function renderZoneCards(player: MatchPlayerDTO, zone: "graveyard" | "exile" | "command", interactive: boolean) {
     const cards = player[zone];
-    if (cards.length === 0) return null;
     return (
       <div
-        style={{ marginTop: "0.6rem" }}
+        className="playtest-row"
         onDragOver={interactive ? allowDrop : undefined}
         onDrop={interactive ? (e) => dropOnZone(e, zone) : undefined}
       >
-        <h4 style={{ fontSize: "0.75rem", margin: "0 0 4px" }}>
-          {label} · {cards.length}
-        </h4>
-        <div className="playtest-row">
-          {cards.map((instance) => (
+        {cards.length === 0 ? (
+          <p className="state-message" style={{ margin: 0 }}>
+            No hay cartas aquí.
+          </p>
+        ) : (
+          cards.map((instance) => (
             <MatchCardTile
               key={instance.instanceId}
               instance={instance}
@@ -454,9 +489,22 @@ export function MatchPage() {
               onContextMenu={(e) => openContextMenu(e, { instanceId: instance.instanceId, zone })}
               onHoverChange={setHoveredCard}
             />
-          ))}
-        </div>
+          ))
+        )}
       </div>
+    );
+  }
+
+  function renderPileWidget(player: MatchPlayerDTO, zone: "graveyard" | "exile" | "command", label: string) {
+    const cards = player[zone];
+    const top = cards[cards.length - 1] ?? null;
+    return (
+      <CompactPile
+        label={label}
+        topCard={top?.card ?? null}
+        count={cards.length}
+        onClick={() => setViewingZone({ userId: player.userId, zone })}
+      />
     );
   }
 
@@ -479,6 +527,280 @@ export function MatchPage() {
           return inst ? cardMenuItems(inst, contextMenu.target.zone, me) : [];
         })()
       : [];
+
+  const pickingTokenModal = pickingToken && (
+    <Modal title="Crear token" onClose={() => setPickingToken(false)}>
+      <div className="playtest-row">
+        {(tokensQuery.data?.tokens ?? []).map((token) => (
+          <div key={token.id} className="playtest-card">
+            <CardThumb
+              src={token.images.small}
+              previewSrc={token.images.normal}
+              alt={token.name}
+              className="card-thumb card-thumb--playtest"
+            />
+            <div className="playtest-card__actions">
+              <button
+                type="button"
+                className="edition-link"
+                onClick={() => {
+                  sendAction({ type: "createToken", cardId: token.id });
+                  setPickingToken(false);
+                }}
+              >
+                Crear
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </Modal>
+  );
+
+  const peekingModal = peeking && (
+    <Modal title={`Mirar ${peeking.length} carta(s) arriba del mazo`} onClose={() => setPeeking(null)} wide>
+      <div className="playtest-row">
+        {peeking.map((instance) => {
+          const decision = lookDecisions[instance.instanceId] ?? "top";
+          function setDecision(value: "top" | "bottom" | "graveyard") {
+            setLookDecisions((prev) => ({ ...prev, [instance.instanceId]: value }));
+          }
+          return (
+            <div key={instance.instanceId} className="playtest-card">
+              <CardThumb
+                src={instance.card.images.small}
+                previewSrc={instance.card.images.normal}
+                alt={instance.card.name}
+                className="card-thumb card-thumb--playtest"
+              />
+              <div className="playtest-card__actions">
+                <button
+                  type="button"
+                  className={`edition-link${decision === "top" ? " active" : ""}`}
+                  onClick={() => setDecision("top")}
+                >
+                  Arriba
+                </button>
+                <button
+                  type="button"
+                  className={`edition-link${decision === "bottom" ? " active" : ""}`}
+                  onClick={() => setDecision("bottom")}
+                >
+                  Al fondo
+                </button>
+                <button
+                  type="button"
+                  className={`edition-link${decision === "graveyard" ? " active" : ""}`}
+                  onClick={() => setDecision("graveyard")}
+                >
+                  Cementerio
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div style={{ marginTop: "1rem", display: "flex", justifyContent: "flex-end" }}>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            sendAction({
+              type: "resolveLookAtTop",
+              peekedIds: peeking.map((c) => c.instanceId),
+              decisions: lookDecisions,
+            });
+            setPeeking(null);
+          }}
+        >
+          Confirmar
+        </button>
+      </div>
+    </Modal>
+  );
+
+  const contextMenuPortal = contextMenu && (
+    <div
+      className="playtest-context-menu"
+      style={{ left: contextMenu.x, top: contextMenu.y }}
+      onClick={(e) => e.stopPropagation()}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {activeMenuItems.map((item, i) => {
+        if (item.kind === "action") {
+          return (
+            <button
+              key={i}
+              type="button"
+              className="playtest-context-menu__item"
+              onClick={() => {
+                item.onSelect();
+                setContextMenu(null);
+              }}
+            >
+              {item.label}
+            </button>
+          );
+        }
+        if (item.kind === "counter") {
+          return (
+            <div key={i} className="playtest-context-menu__counter">
+              <CounterRow label={item.label} value={item.value} onAdjust={item.onAdjust} />
+            </div>
+          );
+        }
+        return (
+          <div key={i} className="playtest-context-menu__custom">
+            {item.render(() => setContextMenu(null))}
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  if (match.status === "active" && me) {
+    return (
+      <div className="match-table">
+        <div className="match-table__topbar">
+          <Link to="/multiplayer" className="btn btn-secondary">
+            ← Volver
+          </Link>
+          <span className="card-meta">
+            Partida {match.code} · {match.format === "commander" ? "Commander" : "Standard"}
+          </span>
+          <span className="card-meta">Vida</span>
+          <button type="button" className="btn btn-secondary" onClick={() => sendAction({ type: "lifeDelta", amount: -1 })}>
+            −
+          </button>
+          <strong style={{ minWidth: 24, textAlign: "center" }}>{me.life}</strong>
+          <button type="button" className="btn btn-secondary" onClick={() => sendAction({ type: "lifeDelta", amount: 1 })}>
+            +
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={() => sendAction({ type: "nextTurn" })}>
+            Pasar turno
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={() => sendAction({ type: "mulligan" })}>
+            Mulligan
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={() => sendAction({ type: "shuffleLibrary" })}>
+            Mezclar mazo
+          </button>
+          {tokensQuery.data && tokensQuery.data.tokens.length > 0 && (
+            <button type="button" className="btn btn-secondary" onClick={() => setPickingToken(true)}>
+              Crear token
+            </button>
+          )}
+          {me.mulligans > 0 && <span className="card-meta">Mulligans: {me.mulligans}</span>}
+          {liveError && <span className="state-message state-message--error">{liveError}</span>}
+          {peekError && <span className="state-message state-message--error">{peekError}</span>}
+        </div>
+
+        {others.length > 0 && (
+          <div className="match-table__opponents">
+            {others.map((p) => (
+              <div key={p.userId} className="card-surface match-table__opponent">
+                <div className="match-table__opponent-header">
+                  <strong>{p.username}</strong>
+                  <span className="card-meta">Vida {p.life}</span>
+                  <span className="card-meta">Mano {p.handCount}</span>
+                  <span className="card-meta">Mazo {p.libraryCount}</span>
+                  {p.graveyard.length > 0 && renderPileWidget(p, "graveyard", "Cementerio")}
+                  {p.exile.length > 0 && renderPileWidget(p, "exile", "Exilio")}
+                  {p.command.length > 0 && renderPileWidget(p, "command", "Mando")}
+                </div>
+                <div className="match-table__opponent-battlefield">{renderBattlefield(p, false)}</div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="match-table__self-battlefield">{renderBattlefield(me, true)}</div>
+
+        <div className="match-table__bottom">
+          <div
+            className="match-table__hand"
+            onDragOver={allowDrop}
+            onDrop={(e) => dropOnZone(e, "hand")}
+          >
+            {!me.hand || me.hand.length === 0 ? (
+              <p className="state-message" style={{ margin: 0 }}>
+                No tienes cartas en la mano.
+              </p>
+            ) : (
+              me.hand.map((instance) => (
+                <MatchCardTile
+                  key={instance.instanceId}
+                  instance={instance}
+                  zone="hand"
+                  interactive
+                  onDoubleClickThumb={() => handleHandDoubleClick(instance)}
+                  onContextMenu={(e) => openContextMenu(e, { instanceId: instance.instanceId, zone: "hand" })}
+                  onHoverChange={setHoveredCard}
+                />
+              ))
+            )}
+          </div>
+
+          <div className="match-table__piles">
+            <div className="playtest-pile">
+              <span className="playtest-pile__label">Mazo · {me.libraryCount}</span>
+              <span className="playtest-card-back" onClick={() => sendAction({ type: "draw" })} title="Robar 1">
+                <img src={CARD_BACK_URL} alt="Reverso del mazo" className="playtest-card-back__img" />
+                <span className="playtest-card-back__count">{me.libraryCount}</span>
+              </span>
+              <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 2 }}>
+                <input
+                  type="number"
+                  min={1}
+                  max={Math.max(1, me.libraryCount)}
+                  value={lookCount}
+                  onChange={(e) => setLookCount(Number(e.target.value))}
+                  style={{ width: 40, padding: "2px 4px", textAlign: "center" }}
+                  disabled={me.libraryCount === 0}
+                />
+                <button
+                  type="button"
+                  className="edition-link"
+                  disabled={me.libraryCount === 0}
+                  onClick={async () => {
+                    try {
+                      const n = Math.max(1, Math.min(lookCount, me.libraryCount));
+                      const { cards } = await apiClient.peekMatchLibraryTop(matchId, n);
+                      setPeeking(cards);
+                      setLookDecisions({});
+                      setPeekError(null);
+                    } catch (err) {
+                      setPeekError(err instanceof ApiError ? err.message : "No se pudo mirar el mazo.");
+                    }
+                  }}
+                >
+                  Mirar
+                </button>
+              </div>
+            </div>
+            {renderPileWidget(me, "graveyard", "Cementerio")}
+            {renderPileWidget(me, "exile", "Exilio")}
+            {(me.command.length > 0 || match.format === "commander") && renderPileWidget(me, "command", "Mando")}
+          </div>
+        </div>
+
+        {viewingZone && (() => {
+          const owner = match.players.find((p) => p.userId === viewingZone.userId);
+          if (!owner) return null;
+          const label = viewingZone.zone === "graveyard" ? "Cementerio" : viewingZone.zone === "exile" ? "Exilio" : "Mando";
+          return (
+            <Modal title={`${label} de ${owner.username}`} onClose={() => setViewingZone(null)} wide>
+              {renderZoneCards(owner, viewingZone.zone, owner.isSelf)}
+            </Modal>
+          );
+        })()}
+
+        {pickingTokenModal}
+        {peekingModal}
+        {contextMenuPortal}
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -519,252 +841,6 @@ export function MatchPage() {
 
       {match.status === "finished" && <p className="state-message">Esta partida ha terminado.</p>}
 
-      {match.status === "active" && me && (
-        <>
-          {others.map((p) => (
-            <div key={p.userId} className="card-surface" style={{ padding: "0.75rem", marginBottom: "0.75rem" }}>
-              <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginBottom: "0.5rem" }}>
-                <strong>{p.username}</strong>
-                <span className="card-meta">Vida {p.life}</span>
-                <span className="card-meta">Mano {p.handCount}</span>
-                <span className="card-meta">Mazo {p.libraryCount}</span>
-              </div>
-              {renderBattlefield(p, false)}
-              {renderZoneRow(p, "graveyard", "Cementerio", false)}
-              {renderZoneRow(p, "exile", "Exilio", false)}
-              {renderZoneRow(p, "command", "Mando", false)}
-            </div>
-          ))}
-
-          <div className="card-surface" style={{ padding: "0.75rem", marginBottom: "1rem" }}>
-            <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: "0.75rem" }}>
-              <strong>Tú ({me.username})</strong>
-              <span className="card-meta">Vida</span>
-              <button type="button" className="btn btn-secondary" onClick={() => sendAction({ type: "lifeDelta", amount: -1 })}>
-                −
-              </button>
-              <strong style={{ minWidth: 24, textAlign: "center" }}>{me.life}</strong>
-              <button type="button" className="btn btn-secondary" onClick={() => sendAction({ type: "lifeDelta", amount: 1 })}>
-                +
-              </button>
-              <button type="button" className="btn" onClick={() => sendAction({ type: "draw" })}>
-                Robar carta
-              </button>
-              <button type="button" className="btn btn-secondary" onClick={() => sendAction({ type: "nextTurn" })}>
-                Pasar turno (enderezar y robar)
-              </button>
-              <button type="button" className="btn btn-secondary" onClick={() => sendAction({ type: "mulligan" })}>
-                Mulligan
-              </button>
-              <button type="button" className="btn btn-secondary" onClick={() => sendAction({ type: "shuffleLibrary" })}>
-                Mezclar mazo
-              </button>
-              {tokensQuery.data && tokensQuery.data.tokens.length > 0 && (
-                <button type="button" className="btn btn-secondary" onClick={() => setPickingToken(true)}>
-                  Crear token
-                </button>
-              )}
-              <span className="card-meta">Mazo · {me.libraryCount}</span>
-              <input
-                type="number"
-                min={1}
-                max={me.libraryCount}
-                value={lookCount}
-                onChange={(e) => setLookCount(Number(e.target.value))}
-                style={{ width: 44, padding: "2px 4px", textAlign: "center" }}
-                disabled={me.libraryCount === 0}
-              />
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={me.libraryCount === 0}
-                onClick={async () => {
-                  try {
-                    const n = Math.max(1, Math.min(lookCount, me.libraryCount));
-                    const { cards } = await apiClient.peekMatchLibraryTop(matchId, n);
-                    setPeeking(cards);
-                    setLookDecisions({});
-                    setPeekError(null);
-                  } catch (err) {
-                    setPeekError(err instanceof ApiError ? err.message : "No se pudo mirar el mazo.");
-                  }
-                }}
-              >
-                Mirar
-              </button>
-              {me.mulligans > 0 && <span className="card-meta">Mulligans: {me.mulligans}</span>}
-            </div>
-
-            <h3 style={{ fontSize: "0.85rem", margin: "0 0 6px" }}>Campo de batalla · {me.battlefield.length}</h3>
-            {renderBattlefield(me, true)}
-
-            <div className="playtest-hand-and-piles" style={{ marginTop: "0.75rem" }}>
-              <div style={{ flex: "1 1 320px", minWidth: 0 }}>
-                <h3 style={{ fontSize: "0.85rem", margin: "0 0 6px" }}>Mano · {me.handCount}</h3>
-                {!me.hand || me.hand.length === 0 ? (
-                  <p className="state-message" style={{ margin: 0 }}>
-                    No tienes cartas en la mano.
-                  </p>
-                ) : (
-                  <div
-                    className="playtest-row playtest-hand-row"
-                    onDragOver={allowDrop}
-                    onDrop={(e) => dropOnZone(e, "hand")}
-                  >
-                    {me.hand.map((instance) => (
-                      <MatchCardTile
-                        key={instance.instanceId}
-                        instance={instance}
-                        zone="hand"
-                        interactive
-                        onDoubleClickThumb={() => handleHandDoubleClick(instance)}
-                        onContextMenu={(e) => openContextMenu(e, { instanceId: instance.instanceId, zone: "hand" })}
-                        onHoverChange={setHoveredCard}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {renderZoneRow(me, "graveyard", "Cementerio", true)}
-            {renderZoneRow(me, "exile", "Exilio", true)}
-            {renderZoneRow(me, "command", "Mando", true)}
-          </div>
-        </>
-      )}
-
-      {peekError && <ErrorState message={peekError} />}
-
-      {pickingToken && (
-        <Modal title="Crear token" onClose={() => setPickingToken(false)}>
-          <div className="playtest-row">
-            {(tokensQuery.data?.tokens ?? []).map((token) => (
-              <div key={token.id} className="playtest-card">
-                <CardThumb
-                  src={token.images.small}
-                  previewSrc={token.images.normal}
-                  alt={token.name}
-                  className="card-thumb card-thumb--playtest"
-                />
-                <div className="playtest-card__actions">
-                  <button
-                    type="button"
-                    className="edition-link"
-                    onClick={() => {
-                      sendAction({ type: "createToken", cardId: token.id });
-                      setPickingToken(false);
-                    }}
-                  >
-                    Crear
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </Modal>
-      )}
-
-      {peeking && (
-        <Modal title={`Mirar ${peeking.length} carta(s) arriba del mazo`} onClose={() => setPeeking(null)} wide>
-          <div className="playtest-row">
-            {peeking.map((instance) => {
-              const decision = lookDecisions[instance.instanceId] ?? "top";
-              function setDecision(value: "top" | "bottom" | "graveyard") {
-                setLookDecisions((prev) => ({ ...prev, [instance.instanceId]: value }));
-              }
-              return (
-                <div key={instance.instanceId} className="playtest-card">
-                  <CardThumb
-                    src={instance.card.images.small}
-                    previewSrc={instance.card.images.normal}
-                    alt={instance.card.name}
-                    className="card-thumb card-thumb--playtest"
-                  />
-                  <div className="playtest-card__actions">
-                    <button
-                      type="button"
-                      className={`edition-link${decision === "top" ? " active" : ""}`}
-                      onClick={() => setDecision("top")}
-                    >
-                      Arriba
-                    </button>
-                    <button
-                      type="button"
-                      className={`edition-link${decision === "bottom" ? " active" : ""}`}
-                      onClick={() => setDecision("bottom")}
-                    >
-                      Al fondo
-                    </button>
-                    <button
-                      type="button"
-                      className={`edition-link${decision === "graveyard" ? " active" : ""}`}
-                      onClick={() => setDecision("graveyard")}
-                    >
-                      Cementerio
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          <div style={{ marginTop: "1rem", display: "flex", justifyContent: "flex-end" }}>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                sendAction({
-                  type: "resolveLookAtTop",
-                  peekedIds: peeking.map((c) => c.instanceId),
-                  decisions: lookDecisions,
-                });
-                setPeeking(null);
-              }}
-            >
-              Confirmar
-            </button>
-          </div>
-        </Modal>
-      )}
-
-      {contextMenu && (
-        <div
-          className="playtest-context-menu"
-          style={{ left: contextMenu.x, top: contextMenu.y }}
-          onClick={(e) => e.stopPropagation()}
-          onContextMenu={(e) => e.preventDefault()}
-        >
-          {activeMenuItems.map((item, i) => {
-            if (item.kind === "action") {
-              return (
-                <button
-                  key={i}
-                  type="button"
-                  className="playtest-context-menu__item"
-                  onClick={() => {
-                    item.onSelect();
-                    setContextMenu(null);
-                  }}
-                >
-                  {item.label}
-                </button>
-              );
-            }
-            if (item.kind === "counter") {
-              return (
-                <div key={i} className="playtest-context-menu__counter">
-                  <CounterRow label={item.label} value={item.value} onAdjust={item.onAdjust} />
-                </div>
-              );
-            }
-            return (
-              <div key={i} className="playtest-context-menu__custom">
-                {item.render(() => setContextMenu(null))}
-              </div>
-            );
-          })}
-        </div>
-      )}
     </div>
   );
 }

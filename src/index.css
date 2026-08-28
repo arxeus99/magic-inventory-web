@@ -866,6 +866,89 @@ textarea {
   padding: 1rem 1.25rem 2rem;
 }
 
+/* ---------- Mesa de partida multijugador (pantalla completa, sin scroll) ---------- */
+
+.match-table {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  padding: 0.5rem 0.75rem;
+  gap: 0.4rem;
+  overflow: hidden;
+}
+
+.match-table__topbar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.match-table__opponents {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+
+.match-table__opponent {
+  flex: 1 1 0;
+  min-width: 280px;
+  display: flex;
+  flex-direction: column;
+  padding: 0.4rem 0.6rem;
+}
+
+.match-table__opponent-header {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.match-table__opponent-battlefield {
+  position: relative;
+  min-height: 130px;
+}
+
+.match-table__self-battlefield {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+}
+
+.match-table__bottom {
+  display: flex;
+  gap: 0.75rem;
+  flex-shrink: 0;
+  align-items: flex-start;
+}
+
+.match-table__hand {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  display: flex;
+  gap: 0.5rem;
+  padding: 2px 2px 6px;
+}
+
+.match-table__piles {
+  display: flex;
+  gap: 0.6rem;
+  flex-shrink: 0;
+}
+
+.match-table .playtest-battlefield-free {
+  height: 100%;
+  min-height: 0;
+}
+
 /* ---------- Autocompletado de cartas en vivo ---------- */
 
 .card-autocomplete {
