@@ -45,6 +45,7 @@ export function Layout() {
           </NavLink>
           <NavLink to="/add">Agregar carta</NavLink>
           <NavLink to="/decks">Mazos</NavLink>
+          <NavLink to="/multiplayer">Multijugador</NavLink>
           <NavLink to="/wishlist">Buscados</NavLink>
           {user?.isAdmin && <NavLink to="/admin">Administración</NavLink>}
           {valueQuery.data && (

@@ -20,6 +20,7 @@ import type {
   InventorySetSummaryDTO,
   InventoryValueDTO,
   ListInventoryParams,
+  MatchDTO,
   PreconDeckDetailDTO,
   PreconDeckSummaryDTO,
   PreconDiffResultDTO,
@@ -260,5 +261,23 @@ export class MagicInventoryApiClient {
 
   importPreconDeck(id: string, input: ImportPreconDeckRequest = {}): Promise<ImportPreconDeckResultDTO> {
     return this.request(`/precon-decks/${id}/import`, { method: "POST", body: JSON.stringify(input) });
+  }
+
+  // --- Partidas multijugador ---
+
+  createMatch(deckId: string): Promise<{ match: MatchDTO }> {
+    return this.request("/matches", { method: "POST", body: JSON.stringify({ deckId }) });
+  }
+
+  joinMatch(code: string, deckId: string): Promise<{ match: MatchDTO }> {
+    return this.request("/matches/join", { method: "POST", body: JSON.stringify({ code, deckId }) });
+  }
+
+  getMatch(id: string): Promise<{ match: MatchDTO }> {
+    return this.request(`/matches/${id}`);
+  }
+
+  startMatch(id: string): Promise<{ match: MatchDTO }> {
+    return this.request(`/matches/${id}/start`, { method: "POST" });
   }
 }

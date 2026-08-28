@@ -335,3 +335,71 @@ export interface PreconDiffResultDTO {
   /** Cartas del mazo actual que no estaban en el precon original (o hay de más). */
   extra: PreconDiffEntryDTO[];
 }
+
+// --- Partidas multijugador ---
+
+export type MatchZoneName = "library" | "hand" | "battlefield" | "graveyard" | "exile" | "command";
+export type MatchStatus = "waiting" | "active" | "finished";
+
+export interface MatchCardInstanceDTO {
+  instanceId: string;
+  card: CardDTO;
+  tapped: boolean;
+  plusOneCounters: number;
+  genericCounters: number;
+  x: number | null;
+  y: number | null;
+}
+
+/**
+ * Un jugador dentro de una partida, tal como lo ve quien pide el estado: `isSelf`
+ * indica de cuál de los dos es realmente `hand` (el resto solo trae `handCount`, la
+ * mano ajena nunca viaja). El mazo tampoco se revela nunca entero, ni el propio —
+ * `libraryCount` es lo único que hay.
+ */
+export interface MatchPlayerDTO {
+  userId: string;
+  username: string;
+  seat: number;
+  isSelf: boolean;
+  life: number;
+  mulligans: number;
+  commanderCastCount: number;
+  commanderInstanceId: string | null;
+  handCount: number;
+  hand: MatchCardInstanceDTO[] | null;
+  libraryCount: number;
+  battlefield: MatchCardInstanceDTO[];
+  graveyard: MatchCardInstanceDTO[];
+  exile: MatchCardInstanceDTO[];
+  command: MatchCardInstanceDTO[];
+}
+
+export interface MatchDTO {
+  id: string;
+  code: string;
+  format: DeckFormat;
+  status: MatchStatus;
+  hostUserId: string;
+  players: MatchPlayerDTO[];
+}
+
+export type MatchAction =
+  | { type: "draw"; count?: number }
+  | { type: "mulligan" }
+  | {
+      type: "move";
+      instanceId: string;
+      from: MatchZoneName;
+      to: MatchZoneName;
+      toTop?: boolean;
+      position?: { x: number; y: number };
+    }
+  | { type: "toggleTap"; instanceId: string }
+  | { type: "untapAll" }
+  | { type: "shuffleLibrary" }
+  | { type: "lifeDelta"; amount: number }
+  | { type: "nextTurn" }
+  | { type: "adjustCounter"; instanceId: string; kind: "plusOne" | "generic"; delta: number }
+  | { type: "reposition"; instanceId: string; x: number; y: number }
+  | { type: "resolveLookAtTop"; peekedIds: string[]; decisions: Record<string, "top" | "bottom" | "graveyard"> };

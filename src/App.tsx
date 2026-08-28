@@ -13,6 +13,10 @@ const CardDetailPage = lazy(() => import("./pages/CardDetailPage").then((m) => (
 const DecksPage = lazy(() => import("./pages/DecksPage").then((m) => ({ default: m.DecksPage })));
 const DeckDetailPage = lazy(() => import("./pages/DeckDetailPage").then((m) => ({ default: m.DeckDetailPage })));
 const PlaytestPage = lazy(() => import("./pages/PlaytestPage").then((m) => ({ default: m.PlaytestPage })));
+const MultiplayerLobbyPage = lazy(() =>
+  import("./pages/MultiplayerLobbyPage").then((m) => ({ default: m.MultiplayerLobbyPage })),
+);
+const MatchPage = lazy(() => import("./pages/MatchPage").then((m) => ({ default: m.MatchPage })));
 const WishlistPage = lazy(() => import("./pages/WishlistPage").then((m) => ({ default: m.WishlistPage })));
 const AdminPage = lazy(() => import("./pages/AdminPage").then((m) => ({ default: m.AdminPage })));
 const LoginPage = lazy(() => import("./pages/LoginPage").then((m) => ({ default: m.LoginPage })));
@@ -53,6 +57,8 @@ export default function App() {
           <Route path="decks" element={<DecksPage />} />
           <Route path="decks/:id" element={<DeckDetailPage />} />
           <Route path="decks/:id/playtest" element={<PlaytestPage />} />
+          <Route path="multiplayer" element={<MultiplayerLobbyPage />} />
+          <Route path="multiplayer/:id" element={<MatchPage />} />
           <Route path="wishlist" element={<WishlistPage />} />
           <Route
             path="admin"
