@@ -1087,9 +1087,33 @@ textarea {
   break-inside: auto;
 }
 
-.deck-list-group__header {
+.type-group-header__btn.deck-list-group__header {
   break-after: avoid-column;
   break-inside: avoid-column;
+  display: inline-flex;
+  width: auto;
+  padding: 3px 10px;
+  margin: 12px 0 6px;
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.type-group-header__btn.deck-list-group__header:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+.type-group-header__btn.deck-list-group__header .type-group-header__chevron {
+  color: inherit;
+}
+
+.deck-list-group:first-child .type-group-header__btn.deck-list-group__header {
+  margin-top: 0;
 }
 
 .deck-list-item {

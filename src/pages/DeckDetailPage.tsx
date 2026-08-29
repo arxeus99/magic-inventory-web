@@ -385,8 +385,7 @@ export function DeckDetailPage() {
               <div key={group.label} style={{ marginBottom: "1rem" }}>
                 <button
                   type="button"
-                  className="type-group-header__btn"
-                  style={{ padding: "0.4rem 0" }}
+                  className="type-group-header__btn deck-list-group__header"
                   onClick={() => toggleGroup(group.label)}
                 >
                   <span className={`type-group-header__chevron${isCollapsed ? " collapsed" : ""}`}>▾</span>
