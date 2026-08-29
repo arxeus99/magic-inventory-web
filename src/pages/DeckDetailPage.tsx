@@ -5,6 +5,7 @@ import { CardGridItem } from "../components/CardGridItem";
 import { CardIdentifySearch } from "../components/CardIdentifySearch";
 import { CardThumb } from "../components/CardThumb";
 import { ColorPips } from "../components/ColorPips";
+import { HoverCardName } from "../components/HoverCardName";
 import { ErrorState, LoadingState } from "../components/LoadingState";
 import { Modal } from "../components/Modal";
 import { OwnershipPrompt } from "../components/OwnershipPrompt";
@@ -17,8 +18,6 @@ import { primaryTypeLabel, TYPE_GROUP_ORDER } from "../lib/cardType";
 import { formatEur } from "../lib/format";
 import { useCollapsedTypeGroups } from "../lib/useCollapsedTypeGroups";
 import { useViewMode } from "../lib/useViewMode";
-
-const DECK_COLUMN_COUNT = 6;
 
 function groupByType(entries: PreconDiffEntryDTO[]) {
   const byType = new Map<string, PreconDiffEntryDTO[]>();
@@ -262,33 +261,29 @@ export function DeckDetailPage() {
         <div style={{ marginBottom: "1.5rem" }}>
           <h2 style={{ fontSize: "1rem", marginBottom: 8 }}>Comandante</h2>
           {commander?.card ? (
-            <div className="card-surface" style={{ padding: "0.75rem" }}>
-              <div className="candidate-card" style={{ border: "none", padding: 0 }}>
+            <div className="card-surface commander-showcase">
+              <Link to={`/cards/${commander.cardId}`} state={listNavState}>
+                <CardThumb
+                  src={commander.card.images.normal}
+                  previewSrc={commander.card.images.normal}
+                  alt={commander.card.name}
+                  className="card-thumb card-thumb--commander"
+                />
+              </Link>
+              <div>
                 <Link
                   to={`/cards/${commander.cardId}`}
                   state={listNavState}
-                  className="card-row"
-                  style={{ textDecoration: "none", color: "inherit", flex: 1, minWidth: 0 }}
+                  className="card-name"
+                  style={{ textDecoration: "none", color: "inherit", fontSize: "1.05rem" }}
                 >
-                  <CardThumb
-                    src={commander.card.images.small}
-                    previewSrc={commander.card.images.normal}
-                    alt={commander.card.name}
-                  />
-                  <div>
-                    <div className="card-name">{commander.card.name}</div>
-                    <div className="card-meta" style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                      <SetIcon setCode={commander.card.setCode} title={commander.card.setName} />
-                      {commander.card.setName} · <ColorPips colors={commander.card.colorIdentity} />
-                    </div>
-                  </div>
+                  {commander.card.name}
                 </Link>
-                <button
-                  type="button"
-                  className="edition-link"
-                  style={{ marginLeft: "auto" }}
-                  onClick={() => setCommanderMutation.mutate(null)}
-                >
+                <div className="card-meta" style={{ display: "flex", alignItems: "center", gap: 5, margin: "4px 0 10px" }}>
+                  <SetIcon setCode={commander.card.setCode} title={commander.card.setName} />
+                  {commander.card.setName} · <ColorPips colors={commander.card.colorIdentity} />
+                </div>
+                <button type="button" className="edition-link" onClick={() => setCommanderMutation.mutate(null)}>
                   quitar
                 </button>
               </div>
@@ -420,105 +415,67 @@ export function DeckDetailPage() {
       )}
 
       {entries.length > 0 && viewMode === "list" && (
-        <div className="card-surface" style={{ marginBottom: "1.25rem" }}>
-          <table className="inventory-table">
-            <thead>
-              <tr>
-                <th>Carta</th>
-                <th>Color</th>
-                <th>Cantidad</th>
-                <th>Tienes</th>
-                <th>Precio</th>
-                <th></th>
-              </tr>
-            </thead>
-            {groups.map((group) => {
-              const isCollapsed = collapsed.has(group.label);
-              return (
-                <tbody key={group.label}>
-                  <tr className="type-group-header">
-                    <td colSpan={DECK_COLUMN_COUNT}>
-                      <button
-                        type="button"
-                        className="type-group-header__btn"
-                        onClick={() => toggleGroup(group.label)}
-                      >
-                        <span className={`type-group-header__chevron${isCollapsed ? " collapsed" : ""}`}>▾</span>
-                        {group.label} · {group.items.length}
-                      </button>
-                    </td>
-                  </tr>
-                  {!isCollapsed &&
-                    group.items.map((entry: DeckCardViewDTO) => (
-                      <tr key={entry.cardId}>
-                        <td className="cell-primary">
-                          <Link
-                            to={`/cards/${entry.cardId}`}
-                            state={listNavState}
-                            className="card-row"
-                            style={{ textDecoration: "none", color: "inherit" }}
+        <div className="deck-list-columns" style={{ marginBottom: "1.25rem" }}>
+          {groups.map((group) => {
+            const isCollapsed = collapsed.has(group.label);
+            return (
+              <div key={group.label} className="deck-list-column">
+                <button type="button" className="type-group-header__btn" onClick={() => toggleGroup(group.label)}>
+                  <span className={`type-group-header__chevron${isCollapsed ? " collapsed" : ""}`}>▾</span>
+                  {group.label} · {group.items.length}
+                </button>
+                {!isCollapsed && (
+                  <ul className="deck-list-column__items">
+                    {group.items.map((entry: DeckCardViewDTO) => (
+                      <li key={entry.cardId} className="deck-list-item">
+                        <Link to={`/cards/${entry.cardId}`} state={listNavState} className="deck-list-item__link">
+                          <span
+                            className={`deck-list-item__qty${entry.ownedQuantity < entry.quantity ? " deck-list-item__qty--short" : ""}`}
+                            title={
+                              entry.ownedQuantity < entry.quantity
+                                ? `Tienes ${entry.ownedQuantity} de ${entry.quantity}`
+                                : undefined
+                            }
                           >
-                            {entry.card && (
-                              <CardThumb
-                                src={entry.card.images.small}
-                                previewSrc={entry.card.images.normal}
-                                alt={entry.card.name}
-                              />
-                            )}
-                            <div>
-                              <div className="card-name">{entry.card?.name ?? "—"}</div>
-                              <div className="card-meta" style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                                {entry.card && <SetIcon setCode={entry.card.setCode} title={entry.card.setName} />}
-                                {entry.card?.setCode.toUpperCase()}
-                              </div>
-                            </div>
-                          </Link>
-                        </td>
-                        <td data-label="Color">{entry.card && <ColorPips colors={entry.card.colorIdentity} />}</td>
-                        <td data-label="Cantidad">
-                          <div className="qty-controls">
-                            <button
-                              type="button"
-                              disabled={entry.quantity <= 1}
-                              onClick={() =>
-                                setQuantityMutation.mutate({ cardId: entry.cardId, quantity: entry.quantity - 1 })
-                              }
-                            >
-                              −
-                            </button>
-                            {entry.quantity}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setQuantityMutation.mutate({ cardId: entry.cardId, quantity: entry.quantity + 1 })
-                              }
-                            >
-                              +
-                            </button>
-                          </div>
-                        </td>
-                        <td
-                          data-label="Tienes"
-                          className={entry.ownedQuantity < entry.quantity ? "state-message--error" : "card-meta"}
-                        >
-                          {entry.ownedQuantity}
-                        </td>
-                        <td data-label="Precio">{formatEur(entry.latestPrice?.eur)}</td>
-                        <td className="cell-actions">
+                            {entry.quantity}×
+                          </span>
+                          <HoverCardName name={entry.card?.name ?? "—"} previewSrc={entry.card?.images.normal} />
+                        </Link>
+                        <span className="deck-list-item__actions">
                           <button
                             type="button"
-                            className="btn btn-danger"
+                            disabled={entry.quantity <= 1}
+                            title="Quitar una copia"
+                            onClick={() =>
+                              setQuantityMutation.mutate({ cardId: entry.cardId, quantity: entry.quantity - 1 })
+                            }
+                          >
+                            −
+                          </button>
+                          <button
+                            type="button"
+                            title="Añadir una copia"
+                            onClick={() =>
+                              setQuantityMutation.mutate({ cardId: entry.cardId, quantity: entry.quantity + 1 })
+                            }
+                          >
+                            +
+                          </button>
+                          <button
+                            type="button"
+                            title="Quitar del mazo"
                             onClick={() => removeCardMutation.mutate(entry.cardId)}
                           >
-                            Quitar
+                            ×
                           </button>
-                        </td>
-                      </tr>
+                        </span>
+                      </li>
                     ))}
-                </tbody>
-              );
-            })}
-          </table>
+                  </ul>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 

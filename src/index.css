@@ -1070,6 +1070,119 @@ textarea {
   }
 }
 
+/* ---------- Lista compacta de cartas del mazo (modo lista) ---------- */
+
+.deck-list-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.5rem 1.5rem;
+  align-items: start;
+}
+
+.deck-list-column {
+  min-width: 0;
+}
+
+.deck-list-column__items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.deck-list-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0.4rem;
+  border-radius: var(--radius-sm);
+}
+
+.deck-list-item:hover {
+  background: var(--surface-alt);
+}
+
+.deck-list-item:hover .deck-list-item__actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.deck-list-item__link {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+  text-decoration: none;
+  color: inherit;
+  overflow: hidden;
+}
+
+.deck-list-item__qty {
+  flex-shrink: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.deck-list-item__qty--short {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.deck-list-item__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.deck-list-item__link:hover .deck-list-item__name {
+  text-decoration: underline;
+}
+
+.deck-list-item__actions {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.1s ease;
+}
+
+.deck-list-item__actions button {
+  width: 18px;
+  height: 18px;
+  line-height: 16px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.deck-list-item__actions button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ---------- Comandante destacado ---------- */
+
+.commander-showcase {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 0.9rem;
+}
+
+.card-thumb--commander {
+  width: 150px;
+  height: auto;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+}
+
 .card-name {
   font-weight: 600;
   overflow-wrap: anywhere;
