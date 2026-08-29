@@ -32,7 +32,13 @@ export function HoverCardName({ name, previewSrc }: { name: string; previewSrc: 
 
   return (
     <>
-      <span ref={ref} className="deck-list-item__name" onMouseEnter={handleEnter} onMouseLeave={() => setPos(null)}>
+      <span
+        ref={ref}
+        className="deck-list-item__name"
+        title={name}
+        onMouseEnter={handleEnter}
+        onMouseLeave={() => setPos(null)}
+      >
         {name}
       </span>
       {pos &&

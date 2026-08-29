@@ -1072,28 +1072,33 @@ textarea {
 
 /* ---------- Lista compacta de cartas del mazo (modo lista) ---------- */
 
+/* Columnas de flujo tipo "periódico": las cartas de un mismo tipo pueden partirse
+   entre dos columnas si hace falta (no cada tipo tiene por qué caber en una sola) —
+   así el mazo entero cabe en pantalla sin scroll, en vez de que una columna con
+   muchas tierras obligue a todas las demás a quedarse cortas. El ancho de columna
+   (170px) hace que el número de columnas se ajuste solo: ~6-7 en un portátil de
+   1366px de ancho, ~9-10 en un monitor de 1920px. */
 .deck-list-columns {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 0.5rem 1.5rem;
-  align-items: start;
+  columns: 170px;
+  column-gap: 1.25rem;
 }
 
-.deck-list-column {
-  min-width: 0;
+.deck-list-group {
+  break-inside: auto;
 }
 
-.deck-list-column__items {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.deck-list-group__header {
+  break-after: avoid-column;
+  break-inside: avoid-column;
 }
 
 .deck-list-item {
+  break-inside: avoid-column;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 0.4rem;
+  padding: 1px 0.35rem;
+  font-size: 0.85rem;
   border-radius: var(--radius-sm);
 }
 
@@ -1172,11 +1177,11 @@ textarea {
   display: inline-flex;
   align-items: flex-start;
   gap: 1rem;
-  padding: 0.9rem;
+  padding: 0.6rem;
 }
 
 .card-thumb--commander {
-  width: 150px;
+  width: 130px;
   height: auto;
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);

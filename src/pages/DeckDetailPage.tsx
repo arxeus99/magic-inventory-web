@@ -258,8 +258,8 @@ export function DeckDetailPage() {
       )}
 
       {isCommander && (
-        <div style={{ marginBottom: "1.5rem" }}>
-          <h2 style={{ fontSize: "1rem", marginBottom: 8 }}>Comandante</h2>
+        <div style={{ marginBottom: "0.9rem" }}>
+          <h2 style={{ fontSize: "1rem", marginBottom: 4 }}>Comandante</h2>
           {commander?.card ? (
             <div className="card-surface commander-showcase">
               <Link to={`/cards/${commander.cardId}`} state={listNavState}>
@@ -301,8 +301,8 @@ export function DeckDetailPage() {
       )}
 
       {!isCommander && (
-        <div style={{ marginBottom: "1.5rem" }}>
-          <h2 style={{ fontSize: "1rem", marginBottom: 8 }}>Portada</h2>
+        <div style={{ marginBottom: "0.9rem" }}>
+          <h2 style={{ fontSize: "1rem", marginBottom: 4 }}>Portada</h2>
           {coverCard ? (
             <div className="card-surface" style={{ padding: "0.75rem" }}>
               <div className="candidate-card" style={{ border: "none", padding: 0 }}>
@@ -342,26 +342,25 @@ export function DeckDetailPage() {
       )}
 
       {tokensQuery.data && tokensQuery.data.tokens.length > 0 && (
-        <div style={{ marginBottom: "1.5rem" }}>
-          <h2 style={{ fontSize: "1rem", marginBottom: 8 }}>Tokens · {tokensQuery.data.tokens.length}</h2>
-          <p className="card-meta" style={{ margin: "0 0 8px" }}>
-            Fichas que las cartas de este mazo pueden crear durante la partida.
-          </p>
-          <div className="playtest-row">
-            {tokensQuery.data.tokens.map((token) => (
-              <div key={token.id} className="playtest-card">
-                <CardThumb src={token.images.small} previewSrc={token.images.normal} alt={token.name} />
-                <span className="card-meta" style={{ textAlign: "center" }}>
-                  {token.name}
-                </span>
-              </div>
+        <div style={{ marginBottom: "0.9rem", display: "flex", alignItems: "baseline", gap: "0.5rem", flexWrap: "wrap" }}>
+          <h2 style={{ fontSize: "1rem", margin: 0 }}>Tokens</h2>
+          <span className="card-meta">
+            {tokensQuery.data.tokens.map((token, i) => (
+              <span key={token.id}>
+                {i > 0 && ", "}
+                <HoverCardName name={token.name} previewSrc={token.images.normal} />
+              </span>
             ))}
-          </div>
+          </span>
         </div>
       )}
 
-      <h2 style={{ fontSize: "1rem", marginBottom: 8 }}>Añadir carta</h2>
-      <CardIdentifySearch onSelect={(candidate) => handleCandidateSelected("addCard", candidate)} />
+      <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "0.9rem" }}>
+        <h2 style={{ fontSize: "1rem", margin: 0, flexShrink: 0 }}>Añadir carta</h2>
+        <div style={{ flex: "1 1 320px", minWidth: 0 }}>
+          <CardIdentifySearch onSelect={(candidate) => handleCandidateSelected("addCard", candidate)} />
+        </div>
+      </div>
 
       <div
         style={{
@@ -369,7 +368,7 @@ export function DeckDetailPage() {
           alignItems: "center",
           justifyContent: "space-between",
           gap: 10,
-          margin: "1.5rem 0 8px",
+          margin: "0.4rem 0 8px",
         }}
       >
         <h2 style={{ fontSize: "1rem", margin: 0 }}>Cartas del mazo</h2>
@@ -419,60 +418,61 @@ export function DeckDetailPage() {
           {groups.map((group) => {
             const isCollapsed = collapsed.has(group.label);
             return (
-              <div key={group.label} className="deck-list-column">
-                <button type="button" className="type-group-header__btn" onClick={() => toggleGroup(group.label)}>
+              <div key={group.label} className="deck-list-group">
+                <button
+                  type="button"
+                  className="type-group-header__btn deck-list-group__header"
+                  onClick={() => toggleGroup(group.label)}
+                >
                   <span className={`type-group-header__chevron${isCollapsed ? " collapsed" : ""}`}>▾</span>
                   {group.label} · {group.items.length}
                 </button>
-                {!isCollapsed && (
-                  <ul className="deck-list-column__items">
-                    {group.items.map((entry: DeckCardViewDTO) => (
-                      <li key={entry.cardId} className="deck-list-item">
-                        <Link to={`/cards/${entry.cardId}`} state={listNavState} className="deck-list-item__link">
-                          <span
-                            className={`deck-list-item__qty${entry.ownedQuantity < entry.quantity ? " deck-list-item__qty--short" : ""}`}
-                            title={
-                              entry.ownedQuantity < entry.quantity
-                                ? `Tienes ${entry.ownedQuantity} de ${entry.quantity}`
-                                : undefined
-                            }
-                          >
-                            {entry.quantity}×
-                          </span>
-                          <HoverCardName name={entry.card?.name ?? "—"} previewSrc={entry.card?.images.normal} />
-                        </Link>
-                        <span className="deck-list-item__actions">
-                          <button
-                            type="button"
-                            disabled={entry.quantity <= 1}
-                            title="Quitar una copia"
-                            onClick={() =>
-                              setQuantityMutation.mutate({ cardId: entry.cardId, quantity: entry.quantity - 1 })
-                            }
-                          >
-                            −
-                          </button>
-                          <button
-                            type="button"
-                            title="Añadir una copia"
-                            onClick={() =>
-                              setQuantityMutation.mutate({ cardId: entry.cardId, quantity: entry.quantity + 1 })
-                            }
-                          >
-                            +
-                          </button>
-                          <button
-                            type="button"
-                            title="Quitar del mazo"
-                            onClick={() => removeCardMutation.mutate(entry.cardId)}
-                          >
-                            ×
-                          </button>
+                {!isCollapsed &&
+                  group.items.map((entry: DeckCardViewDTO) => (
+                    <div key={entry.cardId} className="deck-list-item">
+                      <Link to={`/cards/${entry.cardId}`} state={listNavState} className="deck-list-item__link">
+                        <span
+                          className={`deck-list-item__qty${entry.ownedQuantity < entry.quantity ? " deck-list-item__qty--short" : ""}`}
+                          title={
+                            entry.ownedQuantity < entry.quantity
+                              ? `Tienes ${entry.ownedQuantity} de ${entry.quantity}`
+                              : undefined
+                          }
+                        >
+                          {entry.quantity}×
                         </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                        <HoverCardName name={entry.card?.name ?? "—"} previewSrc={entry.card?.images.normal} />
+                      </Link>
+                      <span className="deck-list-item__actions">
+                        <button
+                          type="button"
+                          disabled={entry.quantity <= 1}
+                          title="Quitar una copia"
+                          onClick={() =>
+                            setQuantityMutation.mutate({ cardId: entry.cardId, quantity: entry.quantity - 1 })
+                          }
+                        >
+                          −
+                        </button>
+                        <button
+                          type="button"
+                          title="Añadir una copia"
+                          onClick={() =>
+                            setQuantityMutation.mutate({ cardId: entry.cardId, quantity: entry.quantity + 1 })
+                          }
+                        >
+                          +
+                        </button>
+                        <button
+                          type="button"
+                          title="Quitar del mazo"
+                          onClick={() => removeCardMutation.mutate(entry.cardId)}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    </div>
+                  ))}
               </div>
             );
           })}
