@@ -92,6 +92,9 @@ export function DeckDetailPage() {
   function invalidateDeck() {
     queryClient.invalidateQueries({ queryKey: ["deck", deckId] });
     queryClient.invalidateQueries({ queryKey: ["decks"] });
+    // Los tokens que un mazo puede generar dependen de qué cartas tiene guardadas —
+    // sin esto se quedaban con la lista de antes de la última carta añadida/quitada.
+    queryClient.invalidateQueries({ queryKey: ["deck-tokens", deckId] });
   }
 
   const renameMutation = useMutation({
@@ -290,6 +293,7 @@ export function DeckDetailPage() {
       const fresh = await deckQuery.refetch();
       setDraftEntries(fresh.data ? fresh.data.entries : null);
       queryClient.invalidateQueries({ queryKey: ["decks"] });
+      queryClient.invalidateQueries({ queryKey: ["deck-tokens", deckId] });
       setOwnershipReview(null);
     } catch (err) {
       setSaveEntriesError(err instanceof ApiError ? err.message : "No se pudieron guardar los cambios.");
@@ -518,6 +522,11 @@ export function DeckDetailPage() {
               </span>
             ))}
           </span>
+          {isEntriesDirty && (
+            <span className="card-meta" style={{ fontStyle: "italic" }}>
+              (según lo guardado — guarda los cambios para actualizarlos)
+            </span>
+          )}
         </div>
       )}
 
@@ -576,15 +585,37 @@ export function DeckDetailPage() {
                 {!isCollapsed && (
                   <div className="card-grid">
                     {group.items.map((entry: DeckCardViewDTO) => (
-                      <CardGridItem
-                        key={entry.cardId}
-                        to={`/cards/${entry.cardId}`}
-                        state={listNavState}
-                        image={entry.card?.images.small}
-                        previewImage={entry.card?.images.normal}
-                        name={entry.card?.name ?? "—"}
-                        colors={entry.card?.colorIdentity ?? []}
-                      />
+                      <div key={entry.cardId} style={{ position: "relative" }}>
+                        <CardGridItem
+                          to={`/cards/${entry.cardId}`}
+                          state={listNavState}
+                          image={entry.card?.images.small}
+                          previewImage={entry.card?.images.normal}
+                          name={entry.card?.name ?? "—"}
+                          colors={entry.card?.colorIdentity ?? []}
+                        />
+                        {entry.card && (
+                          <button
+                            type="button"
+                            className="card-grid-item__edition-btn"
+                            title="Cambiar edición/arte"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setEditingPrinting({
+                                name: entry.card!.name,
+                                currentCardId: entry.cardId,
+                                onSelect: (printing) => {
+                                  swapDraftPrinting(entry.cardId, printing);
+                                  setEditingPrinting(null);
+                                },
+                              });
+                            }}
+                          >
+                            ⇄
+                          </button>
+                        )}
+                      </div>
                     ))}
                   </div>
                 )}
