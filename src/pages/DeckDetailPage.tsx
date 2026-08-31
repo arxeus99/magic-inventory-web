@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { CardGridItem } from "../components/CardGridItem";
 import { CardIdentifySearch } from "../components/CardIdentifySearch";
@@ -9,9 +9,11 @@ import { HoverCardName } from "../components/HoverCardName";
 import { ErrorState, LoadingState } from "../components/LoadingState";
 import { Modal } from "../components/Modal";
 import { OwnershipPrompt } from "../components/OwnershipPrompt";
+import { PrintingPicker } from "../components/PrintingPicker";
 import { SetIcon } from "../components/SetIcon";
 import { ViewModeToggle } from "../components/ViewModeToggle";
-import type { CardDTO, DeckCardViewDTO, PreconDiffEntryDTO, PreconDiffResultDTO } from "../lib/api";
+import type { CardDTO, DeckCardViewDTO, PreconDiffEntryDTO, PreconDiffResultDTO, PrintingDTO } from "../lib/api";
+import { ApiError } from "../lib/api";
 import { apiClient } from "../lib/apiClient";
 import type { CardListNavState } from "../lib/cardListNav";
 import { primaryTypeLabel, TYPE_GROUP_ORDER } from "../lib/cardType";
@@ -32,10 +34,6 @@ function groupByType(entries: PreconDiffEntryDTO[]) {
   }));
 }
 
-type PendingAction =
-  | { type: "addCard"; card: CardDTO }
-  | { type: "setCommander"; card: CardDTO };
-
 export function DeckDetailPage() {
   const { id } = useParams<{ id: string }>();
   const deckId = id!;
@@ -43,11 +41,27 @@ export function DeckDetailPage() {
   const queryClient = useQueryClient();
 
   const [nameDraft, setNameDraft] = useState("");
-  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+  const [pendingCommanderCard, setPendingCommanderCard] = useState<CardDTO | null>(null);
   const [resolving, setResolving] = useState(false);
   const [pickingCover, setPickingCover] = useState(false);
+  // Cartas nuevas del borrador que no están ni en tu colección ni en buscados — se
+  // comprueba solo al guardar el mazo (no carta a carta al añadirlas), y se enseñan
+  // todas juntas en una sola ventana para decidir de una vez.
+  const [ownershipReview, setOwnershipReview] = useState<CardDTO[] | null>(null);
+  const [editingPrinting, setEditingPrinting] = useState<{
+    name: string;
+    currentCardId: string;
+    onSelect: (printing: PrintingDTO) => void;
+  } | null>(null);
   const [diffResult, setDiffResult] = useState<PreconDiffResultDTO | null>(null);
   const [showingDiff, setShowingDiff] = useState(false);
+  // Las cartas del mazo se editan en un borrador local (añadir/quitar/cantidad/edición) y
+  // solo se guardan de verdad al pulsar "Guardar cambios" — antes cada click hacía una
+  // llamada a la API al instante, lo que obligaba a "pensar" en cada carta añadida en vez
+  // de poder construir la lista tranquilamente y confirmar al final.
+  const [draftEntries, setDraftEntries] = useState<DeckCardViewDTO[] | null>(null);
+  const [savingEntries, setSavingEntries] = useState(false);
+  const [saveEntriesError, setSaveEntriesError] = useState<string | null>(null);
   const { collapsed, toggle: toggleGroup } = useCollapsedTypeGroups();
   const { mode: viewMode, setMode: setViewMode } = useViewMode("deck-cards");
 
@@ -64,6 +78,16 @@ export function DeckDetailPage() {
   useEffect(() => {
     if (deckQuery.data) setNameDraft(deckQuery.data.deck.name);
   }, [deckQuery.data]);
+
+  // Solo se siembra el borrador cuando todavía no existe (primera carga, o justo después
+  // de guardar, momento en el que se pone a null a propósito para releerlo ya guardado) —
+  // así un refetch de fondo (p.ej. al recuperar el foco de la pestaña) nunca pisa cambios
+  // sin guardar.
+  useEffect(() => {
+    if (deckQuery.data && draftEntries === null) {
+      setDraftEntries(deckQuery.data.entries);
+    }
+  }, [deckQuery.data, draftEntries]);
 
   function invalidateDeck() {
     queryClient.invalidateQueries({ queryKey: ["deck", deckId] });
@@ -93,22 +117,6 @@ export function DeckDetailPage() {
     },
   });
 
-  const addCardMutation = useMutation({
-    mutationFn: (cardId: string) => apiClient.addCardToDeck(deckId, { cardId, quantity: 1 }),
-    onSuccess: invalidateDeck,
-  });
-
-  const setQuantityMutation = useMutation({
-    mutationFn: ({ cardId, quantity }: { cardId: string; quantity: number }) =>
-      apiClient.setDeckCardQuantity(deckId, cardId, quantity),
-    onSuccess: invalidateDeck,
-  });
-
-  const removeCardMutation = useMutation({
-    mutationFn: (cardId: string) => apiClient.removeCardFromDeck(deckId, cardId),
-    onSuccess: invalidateDeck,
-  });
-
   const deleteDeckMutation = useMutation({
     mutationFn: () => apiClient.deleteDeck(deckId),
     onSuccess: () => {
@@ -117,61 +125,190 @@ export function DeckDetailPage() {
     },
   });
 
-  async function handleCandidateSelected(type: PendingAction["type"], card: CardDTO) {
+  // Añadir una carta al borrador no comprueba la colección al instante — eso obligaba a
+  // "pensar" en cada carta. La comprobación (¿la tienes? ¿la añadimos a colección o a
+  // buscados?) se hace de una vez para todas las cartas nuevas al pulsar "Guardar cambios".
+  function addCardToDraft(card: CardDTO) {
+    setDraftEntries((prev) => {
+      const list = prev ?? [];
+      const idx = list.findIndex((e) => e.cardId === card.id);
+      if (idx >= 0) {
+        const copy = [...list];
+        copy[idx] = { ...copy[idx], quantity: copy[idx].quantity + 1 };
+        return copy;
+      }
+      return [...list, { cardId: card.id, quantity: 1, card, latestPrice: null, ownedQuantity: 1 }];
+    });
+  }
+
+  function setDraftQuantity(cardId: string, quantity: number) {
+    setDraftEntries((prev) => (prev ?? []).map((e) => (e.cardId === cardId ? { ...e, quantity } : e)));
+  }
+
+  function removeDraftCard(cardId: string) {
+    setDraftEntries((prev) => (prev ?? []).filter((e) => e.cardId !== cardId));
+  }
+
+  /** Cambiar la edición/arte de una entrada ya en el borrador: si la nueva impresión ya
+   * estaba en la lista (con otro cardId), se fusionan las cantidades en esa entrada. */
+  function swapDraftPrinting(oldCardId: string, printing: PrintingDTO) {
+    setDraftEntries((prev) => {
+      const list = prev ?? [];
+      const oldIdx = list.findIndex((e) => e.cardId === oldCardId);
+      if (oldIdx === -1 || oldCardId === printing.card.id) return list;
+      const oldEntry = list[oldIdx];
+      const withoutOld = list.filter((_, i) => i !== oldIdx);
+      const existingIdx = withoutOld.findIndex((e) => e.cardId === printing.card.id);
+      if (existingIdx >= 0) {
+        const copy = [...withoutOld];
+        copy[existingIdx] = { ...copy[existingIdx], quantity: copy[existingIdx].quantity + oldEntry.quantity };
+        return copy;
+      }
+      return [
+        ...withoutOld,
+        { ...oldEntry, cardId: printing.card.id, card: printing.card, latestPrice: printing.latestPrice },
+      ];
+    });
+  }
+
+  // El comandante sigue siendo una acción inmediata y aparte (no pasa por el borrador de
+  // cartas), así que conserva su comprobación de colección de una en una, de siempre.
+  async function handleCommanderCandidate(card: CardDTO) {
     const ownership = await apiClient.getCardOwnership(card.oracleId);
-    // Si ya la tienes, o ya está anotada en buscados, no hay nada que decidir —
-    // solo preguntamos qué hacer cuando la carta es totalmente nueva para el usuario.
     if (ownership.ownedQuantity > 0 || ownership.wishlistQuantity > 0) {
-      performAction(type, card.id);
+      setCommanderMutation.mutate(card.id);
     } else {
-      setPendingAction({ type, card });
+      setPendingCommanderCard(card);
     }
   }
 
-  function performAction(type: PendingAction["type"], cardId: string) {
-    if (type === "addCard") addCardMutation.mutate(cardId);
-    else setCommanderMutation.mutate(cardId);
-  }
-
-  async function resolvePendingAction(resolution: "collection" | "wishlist") {
-    if (!pendingAction) return;
+  async function resolveCommanderOwnership(resolution: "collection" | "wishlist") {
+    if (!pendingCommanderCard) return;
     setResolving(true);
     try {
-      const cardId = pendingAction.card.id;
+      const card = pendingCommanderCard;
       if (resolution === "collection") {
-        await apiClient.addInventoryItem({ cardId, quantity: 1 });
+        await apiClient.addInventoryItem({ cardId: card.id, quantity: 1 });
         queryClient.invalidateQueries({ queryKey: ["inventory"] });
         queryClient.invalidateQueries({ queryKey: ["inventory-value"] });
       } else {
-        await apiClient.addWishlistItem({ cardId, quantity: 1 });
+        await apiClient.addWishlistItem({ cardId: card.id, quantity: 1 });
         queryClient.invalidateQueries({ queryKey: ["wishlist"] });
       }
-      performAction(pendingAction.type, cardId);
+      setCommanderMutation.mutate(card.id);
     } finally {
-      setPendingAction(null);
+      setPendingCommanderCard(null);
       setResolving(false);
     }
   }
 
-  const groups = useMemo(() => {
-    const entries = deckQuery.data?.entries ?? [];
-    const byType = new Map<string, DeckCardViewDTO[]>();
-    for (const entry of entries) {
-      const label = primaryTypeLabel(entry.card?.typeLine);
-      if (!byType.has(label)) byType.set(label, []);
-      byType.get(label)!.push(entry);
+  /** Decide qué hacer con una carta nueva del mazo durante la revisión previa a guardar. */
+  async function handleOwnershipDecision(card: CardDTO, resolution: "collection" | "wishlist") {
+    if (resolution === "collection") {
+      await apiClient.addInventoryItem({ cardId: card.id, quantity: 1 });
+      queryClient.invalidateQueries({ queryKey: ["inventory"] });
+      queryClient.invalidateQueries({ queryKey: ["inventory-value"] });
+    } else {
+      await apiClient.addWishlistItem({ cardId: card.id, quantity: 1 });
+      queryClient.invalidateQueries({ queryKey: ["wishlist"] });
     }
-    return TYPE_GROUP_ORDER.filter((label) => byType.has(label)).map((label) => ({
-      label,
-      items: byType.get(label)!,
-    }));
-  }, [deckQuery.data]);
+    setOwnershipReview((prev) => (prev ? prev.filter((c) => c.id !== card.id) : prev));
+  }
 
   if (deckQuery.isLoading) return <LoadingState label="Cargando mazo…" />;
   if (deckQuery.isError || !deckQuery.data) return <ErrorState message="No se pudo cargar el mazo." />;
 
-  const { deck, commander, coverCard, entries, validation, totalValueEur } = deckQuery.data;
+  const { deck, commander, coverCard, entries: savedEntries, validation, totalValueEur } = deckQuery.data;
+  const entries = draftEntries ?? savedEntries;
   const isCommander = deck.format === "commander";
+
+  const isEntriesDirty = (() => {
+    if (entries.length !== savedEntries.length) return true;
+    const savedMap = new Map(savedEntries.map((e) => [e.cardId, e.quantity]));
+    return entries.some((e) => savedMap.get(e.cardId) !== e.quantity);
+  })();
+
+  /** Botón "Guardar cambios": si hay cartas nuevas que no están ni en tu colección ni en
+   * buscados, primero se abre la ventana de revisión y se espera — el guardado de verdad
+   * (persistEntries) se dispara desde ahí. Si no hay ninguna nueva "desconocida", se
+   * guarda directamente. */
+  async function handleSaveEntries() {
+    const newCards = entries
+      .filter((e) => !savedEntries.some((s) => s.cardId === e.cardId))
+      .map((e) => e.card)
+      .filter((c): c is CardDTO => c !== null);
+
+    if (newCards.length > 0) {
+      setSavingEntries(true);
+      setSaveEntriesError(null);
+      try {
+        const unknown: CardDTO[] = [];
+        for (const card of newCards) {
+          const ownership = await apiClient.getCardOwnership(card.oracleId);
+          if (ownership.ownedQuantity === 0 && ownership.wishlistQuantity === 0) unknown.push(card);
+        }
+        if (unknown.length > 0) {
+          setOwnershipReview(unknown);
+          setSavingEntries(false);
+          return;
+        }
+      } catch (err) {
+        setSaveEntriesError(err instanceof ApiError ? err.message : "No se pudo comprobar tu colección.");
+        setSavingEntries(false);
+        return;
+      }
+    }
+
+    await persistEntries();
+  }
+
+  async function persistEntries() {
+    setSavingEntries(true);
+    setSaveEntriesError(null);
+    try {
+      const savedMap = new Map(savedEntries.map((e) => [e.cardId, e.quantity]));
+      const draftMap = new Map(entries.map((e) => [e.cardId, e.quantity]));
+
+      for (const cardId of savedMap.keys()) {
+        if (!draftMap.has(cardId)) {
+          await apiClient.removeCardFromDeck(deckId, cardId);
+        }
+      }
+      for (const [cardId, quantity] of draftMap) {
+        const prevQuantity = savedMap.get(cardId);
+        if (prevQuantity === undefined) {
+          await apiClient.addCardToDeck(deckId, { cardId, quantity });
+        } else if (prevQuantity !== quantity) {
+          await apiClient.setDeckCardQuantity(deckId, cardId, quantity);
+        }
+      }
+      // Se espera el refetch y se siembra el borrador con SU resultado directamente, en vez
+      // de disparar invalidateQueries (async) y confiar en que un efecto aparte recoja los
+      // datos frescos más tarde — si ese efecto corría antes de que el refetch terminase,
+      // el borrador se re-sembraba con datos todavía viejos y se quedaba "sucio" para
+      // siempre (nunca vuelve a sembrar una vez que deja de ser null).
+      const fresh = await deckQuery.refetch();
+      setDraftEntries(fresh.data ? fresh.data.entries : null);
+      queryClient.invalidateQueries({ queryKey: ["decks"] });
+      setOwnershipReview(null);
+    } catch (err) {
+      setSaveEntriesError(err instanceof ApiError ? err.message : "No se pudieron guardar los cambios.");
+    } finally {
+      setSavingEntries(false);
+    }
+  }
+
+  function handleDiscardEntries() {
+    setDraftEntries(savedEntries);
+    setSaveEntriesError(null);
+  }
+
+  const groups = TYPE_GROUP_ORDER.filter((label) => entries.some((e) => primaryTypeLabel(e.card?.typeLine) === label)).map(
+    (label) => ({
+      label,
+      items: entries.filter((e) => primaryTypeLabel(e.card?.typeLine) === label),
+    }),
+  );
 
   const flatIds = [
     ...(commander ? [commander.cardId] : []),
@@ -283,6 +420,23 @@ export function DeckDetailPage() {
                   <SetIcon setCode={commander.card.setCode} title={commander.card.setName} />
                   {commander.card.setName} · <ColorPips colors={commander.card.colorIdentity} />
                 </div>
+                <button
+                  type="button"
+                  className="edition-link"
+                  style={{ marginRight: 10 }}
+                  onClick={() =>
+                    setEditingPrinting({
+                      name: commander.card!.name,
+                      currentCardId: commander.cardId,
+                      onSelect: (printing) => {
+                        setCommanderMutation.mutate(printing.card.id);
+                        setEditingPrinting(null);
+                      },
+                    })
+                  }
+                >
+                  cambiar edición
+                </button>
                 <button type="button" className="edition-link" onClick={() => setCommanderMutation.mutate(null)}>
                   quitar
                 </button>
@@ -293,7 +447,7 @@ export function DeckDetailPage() {
               <p className="state-message">Todavía no has elegido comandante.</p>
               <CardIdentifySearch
                 placeholder="Nombre del comandante"
-                onSelect={(candidate) => handleCandidateSelected("setCommander", candidate)}
+                onSelect={(candidate) => handleCommanderCandidate(candidate)}
               />
             </div>
           )}
@@ -324,8 +478,20 @@ export function DeckDetailPage() {
                   type="button"
                   className="edition-link"
                   style={{ marginLeft: "auto" }}
-                  onClick={() => setCoverMutation.mutate(null)}
+                  onClick={() =>
+                    setEditingPrinting({
+                      name: coverCard.name,
+                      currentCardId: coverCard.id,
+                      onSelect: (printing) => {
+                        setCoverMutation.mutate(printing.card.id);
+                        setEditingPrinting(null);
+                      },
+                    })
+                  }
                 >
+                  cambiar edición
+                </button>
+                <button type="button" className="edition-link" onClick={() => setCoverMutation.mutate(null)}>
                   quitar
                 </button>
               </div>
@@ -358,7 +524,7 @@ export function DeckDetailPage() {
       <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", marginBottom: "0.9rem" }}>
         <h2 style={{ fontSize: "1rem", margin: 0, flexShrink: 0 }}>Añadir carta</h2>
         <div style={{ flex: "1 1 320px", minWidth: 0 }}>
-          <CardIdentifySearch onSelect={(candidate) => handleCandidateSelected("addCard", candidate)} />
+          <CardIdentifySearch onSelect={(candidate) => addCardToDraft(candidate)} />
         </div>
       </div>
 
@@ -368,12 +534,28 @@ export function DeckDetailPage() {
           alignItems: "center",
           justifyContent: "space-between",
           gap: 10,
+          flexWrap: "wrap",
           margin: "0.4rem 0 8px",
         }}
       >
-        <h2 style={{ fontSize: "1rem", margin: 0 }}>Cartas del mazo</h2>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <h2 style={{ fontSize: "1rem", margin: 0 }}>Cartas del mazo</h2>
+          {isEntriesDirty && (
+            <>
+              <span className="card-meta">Cambios sin guardar</span>
+              <button type="button" className="btn" disabled={savingEntries} onClick={handleSaveEntries}>
+                {savingEntries ? "Guardando…" : "Guardar cambios"}
+              </button>
+              <button type="button" className="btn btn-secondary" disabled={savingEntries} onClick={handleDiscardEntries}>
+                Descartar cambios
+              </button>
+            </>
+          )}
+        </div>
         <ViewModeToggle mode={viewMode} onChange={setViewMode} />
       </div>
+
+      {saveEntriesError && <ErrorState message={saveEntriesError} />}
 
       {entries.length === 0 && <p className="state-message">Todavía no hay cartas en este mazo.</p>}
 
@@ -447,26 +629,36 @@ export function DeckDetailPage() {
                           type="button"
                           disabled={entry.quantity <= 1}
                           title="Quitar una copia"
-                          onClick={() =>
-                            setQuantityMutation.mutate({ cardId: entry.cardId, quantity: entry.quantity - 1 })
-                          }
+                          onClick={() => setDraftQuantity(entry.cardId, entry.quantity - 1)}
                         >
                           −
                         </button>
                         <button
                           type="button"
                           title="Añadir una copia"
-                          onClick={() =>
-                            setQuantityMutation.mutate({ cardId: entry.cardId, quantity: entry.quantity + 1 })
-                          }
+                          onClick={() => setDraftQuantity(entry.cardId, entry.quantity + 1)}
                         >
                           +
                         </button>
-                        <button
-                          type="button"
-                          title="Quitar del mazo"
-                          onClick={() => removeCardMutation.mutate(entry.cardId)}
-                        >
+                        {entry.card && (
+                          <button
+                            type="button"
+                            title="Cambiar edición/arte"
+                            onClick={() =>
+                              setEditingPrinting({
+                                name: entry.card!.name,
+                                currentCardId: entry.cardId,
+                                onSelect: (printing) => {
+                                  swapDraftPrinting(entry.cardId, printing);
+                                  setEditingPrinting(null);
+                                },
+                              })
+                            }
+                          >
+                            ⇄
+                          </button>
+                        )}
+                        <button type="button" title="Quitar del mazo" onClick={() => removeDraftCard(entry.cardId)}>
                           ×
                         </button>
                       </span>
@@ -478,14 +670,72 @@ export function DeckDetailPage() {
         </div>
       )}
 
-      {pendingAction && (
+      {pendingCommanderCard && (
         <OwnershipPrompt
-          card={pendingAction.card}
+          card={pendingCommanderCard}
           busy={resolving}
-          onAddToCollection={() => resolvePendingAction("collection")}
-          onAddToWishlist={() => resolvePendingAction("wishlist")}
-          onClose={() => setPendingAction(null)}
+          onAddToCollection={() => resolveCommanderOwnership("collection")}
+          onAddToWishlist={() => resolveCommanderOwnership("wishlist")}
+          onClose={() => setPendingCommanderCard(null)}
         />
+      )}
+
+      {editingPrinting && (
+        <Modal title={`Elegir edición de ${editingPrinting.name}`} onClose={() => setEditingPrinting(null)}>
+          <PrintingPicker
+            name={editingPrinting.name}
+            currentCardId={editingPrinting.currentCardId}
+            onSelect={editingPrinting.onSelect}
+          />
+        </Modal>
+      )}
+
+      {ownershipReview && (
+        <Modal
+          title={`Cartas nuevas para tu colección (${ownershipReview.length})`}
+          onClose={() => setOwnershipReview(null)}
+          wide
+        >
+          <p className="card-meta" style={{ margin: "0 0 10px" }}>
+            No tienes estas cartas ni en tu colección ni en buscados todavía — decide qué hacer con cada una (o
+            déjalas así) y luego continúa para guardar el mazo.
+          </p>
+          {ownershipReview.length === 0 ? (
+            <p className="state-message">Ya has decidido qué hacer con todas.</p>
+          ) : (
+            <div className="playtest-row">
+              {ownershipReview.map((card) => (
+                <div key={card.id} className="playtest-card">
+                  <CardThumb src={card.images.small} previewSrc={card.images.normal} alt={card.name} />
+                  <span className="card-meta" style={{ textAlign: "center" }}>
+                    {card.name}
+                  </span>
+                  <div className="playtest-card__actions">
+                    <button
+                      type="button"
+                      className="edition-link"
+                      onClick={() => handleOwnershipDecision(card, "collection")}
+                    >
+                      + colección
+                    </button>
+                    <button
+                      type="button"
+                      className="edition-link"
+                      onClick={() => handleOwnershipDecision(card, "wishlist")}
+                    >
+                      + buscados
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <div style={{ marginTop: 16, display: "flex", justifyContent: "flex-end" }}>
+            <button type="button" className="btn" disabled={savingEntries} onClick={persistEntries}>
+              {savingEntries ? "Guardando…" : "Continuar y guardar mazo"}
+            </button>
+          </div>
+        </Modal>
       )}
 
       {pickingCover && (
