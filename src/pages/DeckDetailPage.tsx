@@ -512,20 +512,40 @@ export function DeckDetailPage() {
       )}
 
       {tokensQuery.data && tokensQuery.data.tokens.length > 0 && (
-        <div style={{ marginBottom: "0.9rem", display: "flex", alignItems: "baseline", gap: "0.5rem", flexWrap: "wrap" }}>
-          <h2 style={{ fontSize: "1rem", margin: 0 }}>Tokens</h2>
-          <span className="card-meta">
-            {tokensQuery.data.tokens.map((token, i) => (
-              <span key={token.id}>
-                {i > 0 && ", "}
-                <HoverCardName name={token.name} previewSrc={token.images.normal} />
+        <div style={{ marginBottom: "1.25rem" }}>
+          <div style={{ display: "flex", alignItems: "baseline", gap: "0.5rem", flexWrap: "wrap", marginBottom: "0.5rem" }}>
+            <h2 style={{ fontSize: "1rem", margin: 0 }}>Tokens</h2>
+            {isEntriesDirty && (
+              <span className="card-meta" style={{ fontStyle: "italic" }}>
+                (según lo guardado — guarda los cambios para actualizarlos)
               </span>
-            ))}
-          </span>
-          {isEntriesDirty && (
-            <span className="card-meta" style={{ fontStyle: "italic" }}>
-              (según lo guardado — guarda los cambios para actualizarlos)
-            </span>
+            )}
+          </div>
+          {viewMode === "grid" ? (
+            <div className="card-grid">
+              {tokensQuery.data.tokens.map((token) => (
+                <CardGridItem
+                  key={token.id}
+                  to={`/cards/${token.id}`}
+                  image={token.images.small}
+                  previewImage={token.images.normal}
+                  name={token.name}
+                  colors={token.colorIdentity}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="deck-list-columns">
+              <div className="deck-list-group">
+                {tokensQuery.data.tokens.map((token) => (
+                  <div key={token.id} className="deck-list-item">
+                    <Link to={`/cards/${token.id}`} className="deck-list-item__link">
+                      <HoverCardName name={token.name} previewSrc={token.images.normal} />
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
         </div>
       )}
