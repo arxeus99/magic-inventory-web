@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { CardGridItem } from "../components/CardGridItem";
 import { CardIdentifySearch } from "../components/CardIdentifySearch";
@@ -55,6 +55,10 @@ export function DeckDetailPage() {
   } | null>(null);
   const [diffResult, setDiffResult] = useState<PreconDiffResultDTO | null>(null);
   const [showingDiff, setShowingDiff] = useState(false);
+  const [showingExport, setShowingExport] = useState(false);
+  const [exportCopied, setExportCopied] = useState(false);
+  const [exportCopyFailed, setExportCopyFailed] = useState(false);
+  const exportTextareaRef = useRef<HTMLTextAreaElement>(null);
   // Las cartas del mazo se editan en un borrador local (añadir/quitar/cantidad/edición) y
   // solo se guardan de verdad al pulsar "Guardar cambios" — antes cada click hacía una
   // llamada a la API al instante, lo que obligaba a "pensar" en cada carta añadida en vez
@@ -231,6 +235,15 @@ export function DeckDetailPage() {
     return entries.some((e) => savedMap.get(e.cardId) !== e.quantity);
   })();
 
+  /** Formato de texto plano estándar ("1 Nombre en inglés" por línea) para importar
+   * el mazo en otras webs/aplicaciones. El nombre de Card ya es siempre el canónico
+   * en inglés de Scryfall (aunque se haya buscado en español), así que no hace falta
+   * traducir nada aquí. */
+  const exportText = [
+    ...(commander?.card ? [`1 ${commander.card.name}`] : []),
+    ...entries.map((e) => `${e.quantity} ${e.card?.name ?? "?"}`),
+  ].join("\n");
+
   /** Botón "Guardar cambios": si hay cartas nuevas que no están ni en tu colección ni en
    * buscados, primero se abre la ventana de revisión y se espera — el guardado de verdad
    * (persistEntries) se dispara desde ahí. Si no hay ninguna nueva "desconocida", se
@@ -356,6 +369,17 @@ export function DeckDetailPage() {
         <Link to={`/decks/${deckId}/playtest`} className="btn">
           Playtest
         </Link>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            setExportCopied(false);
+            setExportCopyFailed(false);
+            setShowingExport(true);
+          }}
+        >
+          Exportar
+        </button>
         {deck.sourcePreconDeckId && (
           <button
             type="button"
@@ -797,6 +821,43 @@ export function DeckDetailPage() {
               setPickingCover(false);
             }}
           />
+        </Modal>
+      )}
+
+      {showingExport && (
+        <Modal title="Exportar mazo" onClose={() => setShowingExport(false)}>
+          <p className="card-meta" style={{ margin: "0 0 10px" }}>
+            Texto plano listo para importar en otras páginas o aplicaciones.
+          </p>
+          <textarea
+            ref={exportTextareaRef}
+            readOnly
+            value={exportText}
+            rows={Math.min(20, exportText.split("\n").length + 1)}
+            style={{ width: "100%", fontFamily: "monospace", resize: "vertical" }}
+            onFocus={(e) => e.currentTarget.select()}
+          />
+          <div style={{ marginTop: 12, display: "flex", justifyContent: "flex-end", alignItems: "center", gap: "0.6rem" }}>
+            {exportCopyFailed && (
+              <span className="card-meta">No se pudo copiar automáticamente — selecciona el texto y usa Cmd/Ctrl+C.</span>
+            )}
+            <button
+              type="button"
+              className="btn"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(exportText);
+                  setExportCopied(true);
+                  setExportCopyFailed(false);
+                } catch {
+                  exportTextareaRef.current?.select();
+                  setExportCopyFailed(true);
+                }
+              }}
+            >
+              {exportCopied ? "¡Copiado!" : "Copiar al portapapeles"}
+            </button>
+          </div>
         </Modal>
       )}
 
