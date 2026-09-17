@@ -90,6 +90,13 @@ export class MagicInventoryApiClient {
       "Content-Type": "application/json",
       ...(options.headers as Record<string, string> | undefined),
     };
+    return this.requestRaw<T>(path, { ...options, headers });
+  }
+
+  /** Como request(), pero sin forzar Content-Type: application/json — para multipart
+   * (FormData), donde el navegador tiene que poner su propio boundary. */
+  private async requestRaw<T>(path: string, options: RequestInit = {}): Promise<T> {
+    const headers: Record<string, string> = { ...(options.headers as Record<string, string> | undefined) };
     if (this.token) {
       headers.Authorization = `Bearer ${this.token}`;
     }
@@ -133,6 +140,14 @@ export class MagicInventoryApiClient {
 
   identifyCard(input: IdentifyCardRequest): Promise<{ candidates: IdentifyCandidateDTO[] }> {
     return this.request("/cards/identify", { method: "POST", body: JSON.stringify(input) });
+  }
+
+  /** Reconocimiento por imagen (hash perceptual contra el índice local) — alternativa al
+   * OCR de identifyCard, útil cuando el nombre no se lee bien (letra pequeña, mala luz). */
+  recognizeCardImage(image: Blob): Promise<{ candidates: IdentifyCandidateDTO[] }> {
+    const formData = new FormData();
+    formData.append("image", image, "card.jpg");
+    return this.requestRaw("/cards/recognize", { method: "POST", body: formData });
   }
 
   searchCards(params: SearchCardsParams = {}): Promise<{ cards: CardDTO[] }> {

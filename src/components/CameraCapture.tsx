@@ -1,5 +1,7 @@
 import { createWorker, PSM } from "tesseract.js";
 import { useEffect, useRef, useState } from "react";
+import type { IdentifyCandidateDTO } from "../lib/api";
+import { apiClient } from "../lib/apiClient";
 
 export interface CameraRecognition {
   name: string;
@@ -15,11 +17,14 @@ interface Box {
   h: number;
 }
 
-type BoxKey = "name" | "setCode";
+type BoxKey = "name" | "setCode" | "card";
 
 const DEFAULT_BOXES: Record<BoxKey, Box> = {
   name: { x: 8, y: 5, w: 84, h: 12 },
   setCode: { x: 5, y: 87, w: 26, h: 6 },
+  // Proporción real de una carta (63:88) aplicada al ancho por defecto — el usuario la
+  // reencuadra a ojo contra el vídeo, que sí muestra la carta en su proporción real.
+  card: { x: 15, y: 3, w: 70, h: 88 },
 };
 
 function clamp(value: number, min: number, max: number): number {
@@ -102,7 +107,16 @@ type Mode = "idle" | "live" | "review";
  * foto antes de leerlos: así el recorte es exacto y el OCR tiene la mejor
  * entrada posible.
  */
-export function CameraCapture({ onRecognized }: { onRecognized: (result: CameraRecognition) => void }) {
+export function CameraCapture({
+  onRecognized,
+  onImageRecognized,
+}: {
+  onRecognized: (result: CameraRecognition) => void;
+  /** Reconocimiento por imagen (hash perceptual, en el servidor) — recorta el recuadro
+   * verde y lo manda tal cual, en vez de leer texto. Complementa al OCR, no lo sustituye:
+   * solo encuentra cartas que ya estén cacheadas/indexadas localmente. */
+  onImageRecognized: (candidates: IdentifyCandidateDTO[]) => void;
+}) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -118,6 +132,7 @@ export function CameraCapture({ onRecognized }: { onRecognized: (result: CameraR
   const [mode, setMode] = useState<Mode>("idle");
   const [boxes, setBoxes] = useState<Record<BoxKey, Box>>(DEFAULT_BOXES);
   const [processing, setProcessing] = useState(false);
+  const [recognizingImage, setRecognizingImage] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   function stopStream() {
@@ -242,6 +257,35 @@ export function CameraCapture({ onRecognized }: { onRecognized: (result: CameraR
     }
   }
 
+  async function recognizeByImage() {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    setRecognizingImage(true);
+    setError(null);
+    try {
+      const cardCrop = cropFrom(canvas, boxes.card);
+      const blob = await new Promise<Blob | null>((resolve) => cardCrop.toBlob(resolve, "image/jpeg", 0.9));
+      if (!blob) {
+        setError("No se pudo capturar la imagen. Prueba de nuevo.");
+        return;
+      }
+      const { candidates } = await apiClient.recognizeCardImage(blob);
+      if (candidates.length === 0) {
+        setError(
+          "No se encontró ninguna carta parecida. Puede que esta carta todavía no esté indexada — prueba a buscarla por nombre.",
+        );
+        return;
+      }
+      onImageRecognized(candidates);
+      close();
+    } catch {
+      setError("Falló el reconocimiento por imagen. Prueba de nuevo.");
+    } finally {
+      setRecognizingImage(false);
+    }
+  }
+
   return (
     <div className="camera-capture">
       {mode === "idle" && (
@@ -276,6 +320,19 @@ export function CameraCapture({ onRecognized }: { onRecognized: (result: CameraR
         >
           <canvas ref={canvasRef} className="camera-video" />
           <div
+            className="crop-box crop-box--card"
+            style={{
+              left: `${boxes.card.x}%`,
+              top: `${boxes.card.y}%`,
+              width: `${boxes.card.w}%`,
+              height: `${boxes.card.h}%`,
+            }}
+            onPointerDown={onBoxPointerDown("card", "move")}
+          >
+            <span className="crop-box__label">Carta completa</span>
+            <div className="crop-box__handle" onPointerDown={onBoxPointerDown("card", "resize")} />
+          </div>
+          <div
             className="crop-box crop-box--name"
             style={{
               left: `${boxes.name.x}%`,
@@ -303,12 +360,16 @@ export function CameraCapture({ onRecognized }: { onRecognized: (result: CameraR
           </div>
         </div>
         <p className="card-meta" style={{ marginTop: 6 }}>
-          Ajusta el recuadro amarillo sobre el nombre, y el azul sobre el código de expansión (pie de la
-          carta, p.ej. "ELD"). El azul es opcional — si no lo ves claro, déjalo donde esté.
+          Para reconocer por imagen: ajusta el recuadro verde justo a los bordes de la carta (cuanto más
+          ajustado, mejor funciona) y pulsa "Reconocer por imagen". Para leer el texto en su lugar: ajusta el
+          amarillo sobre el nombre y el azul sobre el código de expansión (opcional) y pulsa "Leer carta".
         </p>
-        <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-          <button type="button" className="btn" onClick={readCard} disabled={processing}>
-            {processing ? "Leyendo…" : "Leer carta"}
+        <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+          <button type="button" className="btn" onClick={recognizeByImage} disabled={recognizingImage}>
+            {recognizingImage ? "Reconociendo…" : "🔎 Reconocer por imagen"}
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={readCard} disabled={processing}>
+            {processing ? "Leyendo…" : "Leer carta (texto)"}
           </button>
           <button type="button" className="btn btn-secondary" onClick={retake}>
             Repetir foto

@@ -94,6 +94,14 @@ export function AddCardPage() {
     if (result.setCode) setSetCodeHint(result.setCode);
   }
 
+  function handleImageRecognized(imageCandidates: IdentifyCandidateDTO[]) {
+    // A diferencia del OCR, esto ya viene con candidatos reales — se muestran directamente.
+    setCandidates(imageCandidates);
+    setSearched(true);
+    setChosenCard(null);
+    setChosenPrice(null);
+  }
+
   function selectCandidate(candidate: IdentifyCandidateDTO) {
     setChosenCard(candidate.card);
     setChosenPrice(candidate.latestPrice);
@@ -125,7 +133,7 @@ export function AddCardPage() {
 
       {inputMode === "camera" && (
         <Suspense fallback={<LoadingState label="Cargando cámara…" />}>
-          <CameraCapture onRecognized={handleCameraRecognized} />
+          <CameraCapture onRecognized={handleCameraRecognized} onImageRecognized={handleImageRecognized} />
         </Suspense>
       )}
 

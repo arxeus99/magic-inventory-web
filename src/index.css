@@ -1713,6 +1713,15 @@ textarea {
   z-index: 1;
 }
 
+.crop-box--card {
+  border-color: #2fbf71;
+  background: transparent;
+}
+
+.crop-box--card .crop-box__handle {
+  background: #2fbf71;
+}
+
 .crop-box__label {
   position: absolute;
   top: -1.35rem;
