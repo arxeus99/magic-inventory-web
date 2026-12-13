@@ -1,143 +1,109 @@
 # 🧙 Magic Inventory Web
 
-Cliente web (**React + Vite + TypeScript**) de **Magic Inventory**: inventario personal
-de cartas de *Magic: The Gathering*, con reconocimiento de cartas por cámara, lista de
-deseos, construcción de mazos (Standard y Commander), importación de mazos
-preconstruidos de Commander y seguimiento de precio en euros.
+Web client for **Magic Inventory**, built with **React 19 + Vite + TypeScript**: track
+your *Magic: The Gathering* collection, recognize cards with your camera, build and
+playtest decks, and play real-time matches against other users.
 
-🔗 **Web en producción:** [magic-inventory-web.vercel.app](https://magic-inventory-web.vercel.app)
-🔗 **Repo de la API:** [magic-inventory-api](https://github.com/arxeus99/magic-inventory-api)
+> 🤖 **Built with AI-assisted development (Claude Code).** I defined the initial architecture and patterns (DDD, ports and adapters), and I decide every feature and test the result; the code itself is AI-generated.
 
----
-
-## 📑 Índice
-
-- [✨ Funcionalidades](#-funcionalidades)
-- [🚀 Puesta en marcha local](#-puesta-en-marcha-local)
-- [🗂️ Estructura del proyecto](#️-estructura-del-proyecto)
-- [📦 Sobre `lib/api/`](#-sobre-libapi)
-- [🎨 Diseño y responsive](#-diseño-y-responsive)
-- [☁️ Deploy](#️-deploy)
-- [🗺️ Próximos pasos](#️-próximos-pasos)
+🔗 **Live site:** [magic-inventory-web.vercel.app](https://magic-inventory-web.vercel.app)
+🔗 **API:** [magic-inventory-api](https://github.com/arxeus99/magic-inventory-api)
 
 ---
 
-## ✨ Funcionalidades
+## 📑 Contents
 
-- 📦 **Inventario**: alta, edición y baja de cartas, con búsqueda por nombre, filtros
-  por color/rareza/expansión (con icono de expansión), orden configurable, agrupación
-  por tipo de carta (criaturas, instantáneos, tierras…) y paginación.
-- 📷 **Reconocimiento por cámara**: captura una foto de la carta física y recórtala
-  manualmente (nombre + código de expansión) para que OCR en el propio navegador
-  (`tesseract.js`, sin servidor) la identifique.
-- 🔍 **Selector de edición**: elige la impresión/expansión exacta de cada carta, tanto
-  al agregarla como al editar un ítem ya existente.
-- 💶 **Precios en euros**: valor de mercado por carta y valor total de la colección,
-  con gráfico de tendencia de precio en la ficha de cada carta.
-- ⭐ **Marca de foil**: las copias foil llevan una estrellita sobre la miniatura, sin
-  ocupar una columna aparte en la tabla.
-- 🃏 **Mazos**: construye mazos de **Standard** o **Commander** con validación de
-  legalidad en vivo (tamaño, copias, identidad de color, comandante, cartas baneadas).
-  Si una carta del mazo no está en tu colección, te pregunta si añadirla al inventario
-  o a la lista de deseos.
-- 🧾 **Lista de deseos ("buscados")**: cartas que quieres tener pero todavía no posees,
-  con un botón para moverlas al inventario en cuanto las consigas.
-- 🏛️ **Mazos preconstruidos de Commander**: busca e importa un precon oficial completo
-  de una sola vez, resolviendo en bloque qué cartas te faltan.
-- 🖼️ **Vista previa al pasar el ratón**: en escritorio, pasar el cursor por cualquier
-  miniatura muestra la carta en grande al lado, sin recortarse dentro de modales.
-- 📱 **Responsive**: pensado para usarse igual de bien desde el móvil que desde el
-  escritorio, con menú de hamburguesa y tablas que se convierten en tarjetas.
+- [✨ Features](#-features)
+- [🧰 Tech stack](#-tech-stack)
+- [🚀 Running locally](#-running-locally)
+- [🗂️ Project structure](#️-project-structure)
+- [📦 About `lib/api/`](#-about-libapi)
+- [☁️ Deployment](#️-deployment)
 
 ---
 
-## 🚀 Puesta en marcha local
+## ✨ Features
 
-Requiere la [API](https://github.com/arxeus99/magic-inventory-api) corriendo (por
-defecto en `http://localhost:3000`).
+- 🔐 **Sign in with Google**; each user has their own collection, wishlist and decks.
+- 📦 **Inventory**: search, filters by color/rarity/set, sorting, grouping by card type,
+  grid or list view, foil marker and total collection value in euros.
+- 📷 **Camera recognition**: take a photo of a physical card and identify it either by
+  **image matching** on the server or by **in-browser OCR** (`tesseract.js`) of the name.
+- 🔍 **Printing picker** to choose the exact edition of each card.
+- 📈 **Price history chart** on each card's page (`recharts`).
+- 🃏 **Deck builder** for Standard and Commander with live legality checks, the tokens the
+  deck can create, and an ownership prompt when a card isn't in your collection.
+- 🏛️ **Commander precons**: import an official precon in one go and compare your deck
+  against the original list.
+- 🎲 **Solo playtest**: draw, mulligan, drag cards onto the battlefield, tap, counters,
+  tokens, life and commander tax — all running in the browser.
+- ⚔️ **Real-time multiplayer**: create or join a match by code and play live through
+  Socket.IO; the server keeps each player's hand and library hidden from the rest.
+- 🛡️ **Admin panel** for users with the admin role.
+- 📱 **Responsive**: hamburger menu, tables that turn into cards and swipe gestures on
+  mobile.
+
+---
+
+## 🧰 Tech stack
+
+- **React 19**, **React Router 7**, **TanStack Query** for server state
+- **Socket.IO client** for live matches
+- **tesseract.js** (WebAssembly OCR) and **recharts**
+- Pages are **lazy-loaded**, so heavy dependencies (OCR, charts) only load where needed
+- Linting with **oxlint**
+
+---
+
+## 🚀 Running locally
+
+Requires the [API](https://github.com/arxeus99/magic-inventory-api) running (by default
+on `http://localhost:3000`) and a Google OAuth client ID.
 
 ```bash
-cp .env.example .env   # ajustar VITE_API_BASE_URL / VITE_API_KEY si hace falta
+cp .env.example .env   # VITE_API_BASE_URL and VITE_GOOGLE_CLIENT_ID
 npm install
 npm run dev
 ```
 
-Abre en `http://localhost:5173`.
+Open `http://localhost:5173`.
 
 ---
 
-## 🗂️ Estructura del proyecto
+## 🗂️ Project structure
 
 ```
 src/
   lib/
-    api/
-      types.ts        # DTOs que devuelve la API (mismo shape que el backend)
-      client.ts        # MagicInventoryApiClient — wrapper sobre fetch, sin React
-    apiClient.ts        # Instancia única del cliente, usada por toda la app
-    config.ts            # Lee VITE_API_BASE_URL / VITE_API_KEY
-    format.ts             # Formato de moneda (EUR/USD) y fecha
-    cardType.ts            # Agrupación de cartas por tipo principal
-
-  components/            # Piezas de UI reutilizables
-    CardThumb.tsx          → miniatura + vista previa al pasar el ratón (con portal)
-    CameraCapture.tsx        → captura de foto + recorte manual + OCR
-    PrintingPicker.tsx        → selector de edición/impresión
-    SetFilterDropdown.tsx      → selector de expansión con icono
-    PreconDeckImportPanel.tsx   → buscar/previsualizar/importar un precon
-
-  pages/
-    InventoryPage.tsx      # Inventario: filtros, búsqueda, agrupación, paginación
-    AddCardPage.tsx          # Identificar carta (texto o cámara) y agregarla
-    CardDetailPage.tsx        # Detalle de carta + gráfico de tendencia de precio
-    DecksPage.tsx               # Lista de mazos + creación + importar precon
-    DeckDetailPage.tsx            # Editor de un mazo + validación de legalidad
-    WishlistPage.tsx                # Lista de deseos
+    api/             # Typed DTOs + MagicInventoryApiClient (fetch-based, no React)
+    AuthContext.tsx  # Google login, session restore with retry/backoff
+    authStorage.ts   # Session token persistence (localStorage)
+    matchSocket.ts   # Socket.IO connection for live matches
+    playtest.ts      # Solo playtest state and reducer
+    ...              # formatting, mana symbols, hooks (autocomplete, swipe, view mode)
+  components/        # CameraCapture, PrintingPicker, CardThumb, PreconDeckImportPanel, ...
+  pages/             # Inventory, AddCard, CardDetail, Decks, DeckDetail, Playtest,
+                     # MultiplayerLobby, Match, Wishlist, Admin, Login
 ```
 
 ---
 
-## 📦 Sobre `lib/api/`
+## 📦 About `lib/api/`
 
-Ese directorio es intencionalmente independiente de React — son tipos + un cliente
-HTTP basado en `fetch`. La idea es que cuando se arranque la futura app **React
-Native**, estos dos archivos (`types.ts`, `client.ts`) se puedan copiar tal cual (o
-extraerse a un paquete npm si conviene en ese momento) y reusarse sin cambios, ya
-que `fetch` está disponible igual en React Native.
+`lib/api/` is deliberately independent of React: just types and a `fetch`-based client.
+It can be reused unchanged in a future React Native app, where only the token storage
+would change.
 
 ---
 
-## 🎨 Diseño y responsive
+## ☁️ Deployment
 
-- Paleta violeta/índigo definida como tokens CSS en `src/index.css`, tipografía
-  [Inter](https://fonts.google.com/specimen/Inter).
-- Menú de navegación con hamburguesa en móvil (`Layout.tsx`).
-- Las tablas (inventario, buscados, mazo) usan una técnica solo-CSS para convertirse
-  en tarjetas apiladas por debajo de 760px, sin duplicar marcado: cada `<td>` lleva
-  un atributo `data-label` que se muestra como etiqueta vía `::before` en móvil.
-- El *preview* de carta al pasar el ratón se renderiza con un portal directo a
-  `document.body`, para no quedar recortado dentro de modales u otros contenedores
-  con `overflow`/`backdrop-filter`.
-
----
-
-## ☁️ Deploy
-
-La web se despliega en **Vercel** (tier gratuito). A diferencia de la API en Render,
-Vercel **no** está conectado al repo de GitHub para auto-deploy — hay que publicar
-manualmente:
+Deployed on **Vercel** (free tier) with manual deploys:
 
 ```bash
 vercel --prod --yes
 ```
 
-`vercel.json` incluye el *rewrite* necesario para que las rutas de cliente (`/add`,
-`/decks/:id`, etc.) no den 404 al recargar la página directamente.
-
----
-
-## 🗺️ Próximos pasos
-
-- App **React Native** reutilizando `src/lib/api/` sin cambios.
-- Más formatos de mazo si hace falta más adelante.
-- Dominio propio si se quiere dejar atrás el subdominio gratuito de Vercel.
+`vercel.json` rewrites every route to `index.html` so client-side routes don't 404 on
+reload. The API runs on Render's free plan, which sleeps when idle; the client retries
+the session check with backoff instead of logging the user out while it wakes up.
